@@ -1,5 +1,5 @@
 import { Check, Plus } from 'lucide-react';
-import type { AdminContentListItem, ProductSnapshot } from '@/types/widget';
+import type { AdminContentListItem, ProductCustomCollectionItem, ProductSnapshot } from '@/types/widget';
 import { ListRowThumbnail } from '@/components/ListRowThumbnail';
 import { SelectedProductsAccordion } from '@/components/SelectedProductsAccordion';
 import { cn } from '@/lib/cn';
@@ -8,6 +8,11 @@ import { useInfiniteScroll } from '@/hooks/useInfiniteScroll';
 interface ProductPickerProps {
   search: string;
   onSearchChange: (q: string) => void;
+  /** Custom collections (nhóm / danh mục Haravan). */
+  collections: ProductCustomCollectionItem[];
+  collectionId: string;
+  onCollectionChange: (collectionId: string) => void;
+  collectionsLoading?: boolean;
   items: AdminContentListItem[];
   loading: boolean;
   hasMore: boolean;
@@ -95,6 +100,10 @@ function ListSkeletonRows({ count }: { count: number }) {
 export function ProductPicker({
   search,
   onSearchChange,
+  collections,
+  collectionId,
+  onCollectionChange,
+  collectionsLoading = false,
   items,
   loading,
   hasMore,
@@ -134,6 +143,26 @@ export function ProductPicker({
             placeholder="Tên sản phẩm"
             className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-[#1d9e75]"
           />
+          <label
+            htmlFor="wg-product-collection"
+            className="mt-3 block text-xs font-semibold uppercase tracking-wide text-slate-500"
+          >
+            Nhóm sản phẩm
+          </label>
+          <select
+            id="wg-product-collection"
+            value={collectionId}
+            onChange={(e) => onCollectionChange(e.target.value)}
+            disabled={collectionsLoading}
+            className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-[#1d9e75] disabled:cursor-wait disabled:opacity-60"
+          >
+            <option value="">Tất cả nhóm</option>
+            {collections.map((c) => (
+              <option key={c.id} value={c.id} title={c.title}>
+                {c.title || c.handle || c.id}
+              </option>
+            ))}
+          </select>
         </div>
         <div className="min-h-0 flex-1 overflow-y-scroll overscroll-contain [scrollbar-gutter:stable]">
           {showInitialSkeleton ? <ListSkeletonRows count={8} /> : null}
@@ -148,7 +177,7 @@ export function ProductPicker({
                 className={cn(
                   'flex items-center gap-2 border-b border-slate-200 px-3 py-2 transition-colors duration-300',
                   flashed && 'bg-emerald-50 shadow-[inset_4px_0_0_0_#1d9e75]',
-                  !flashed && inBlock && 'bg-slate-100 shadow-[inset_4px_0_0_0_#94a3b8]',
+                  !flashed && inBlock && 'bg-emerald-50 shadow-[inset_4px_0_0_0_#1d9e75]',
                   !flashed && !inBlock && 'hover:bg-slate-100',
                 )}
               >

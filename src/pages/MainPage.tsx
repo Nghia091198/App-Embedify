@@ -2,18 +2,27 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'reac
 import { ContentDetail } from '@/components/ContentDetail';
 import { ContentList } from '@/components/ContentList';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { LoadingOverlay } from '@/components/LoadingOverlay';
 import { ProductPicker } from '@/components/ProductPicker';
 import { Toast, type ToastVariant } from '@/components/Toast';
 import { useConfig } from '@/hooks/useConfig';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
-import type { AdminContentListItem, ProductSnapshot, WidgetBlockRow, WidgetContentType } from '@/types/widget';
+import type {
+  AdminContentListItem,
+  ProductCustomCollectionItem,
+  ProductSnapshot,
+  WidgetBlockRow,
+  WidgetContentType,
+} from '@/types/widget';
 import {
   findFirstUnsavedExistingBlockStt,
   hasUnsavedChangesOnExistingBlocks,
   serializeBlocksSignature,
 } from '@/lib/blockPersistSignature';
 import { buildHaravanAdminEditUrl } from '@/lib/haravanAdminLinks';
+import { hasHaravanWidgetMarkupInHtml } from '@/lib/mergeBodyForHaravan';
 import { buildPositionOptions, countParagraphs } from '@/lib/positionParser';
+import { resolveWidgetFontFamily } from '@/lib/widgetFont';
 
 interface Selected {
   type: WidgetContentType;
@@ -136,10 +145,13 @@ export function MainPage({ shopDomain }: MainPageProps) {
   const [selected, setSelected] = useState<Selected | null>(null);
 
   const [blocks, setBlocks] = useState<WidgetBlockRow[]>([]);
+  /** DB trống nhưng Haravan body_html vẫn còn placeholder/comment widget. */
+  const [haravanHasStaleWidget, setHaravanHasStaleWidget] = useState(false);
   const [activeBlockId, setActiveBlockId] = useState<string | null>(null);
   const [persistedSig, setPersistedSig] = useState('');
   const [addBlockGate, setAddBlockGate] = useState<{ stt: number } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [globalLoading, setGlobalLoading] = useState(false);
 
   const storefrontBase = shopDomain
     ? `https://${shopDomain.replace(/^https?:\/\//i, '').replace(/\/$/, '')}`
@@ -151,6 +163,9 @@ export function MainPage({ shopDomain }: MainPageProps) {
   const [productPage, setProductPage] = useState(1);
   const [productHasMore, setProductHasMore] = useState(true);
   const [productLoading, setProductLoading] = useState(false);
+  const [productCollections, setProductCollections] = useState<ProductCustomCollectionItem[]>([]);
+  const [productCollectionsLoading, setProductCollectionsLoading] = useState(false);
+  const [productCollectionId, setProductCollectionId] = useState('');
 
   const [confirm, setConfirm] = useState<{
     title: string;
@@ -232,7 +247,27 @@ export function MainPage({ shopDomain }: MainPageProps) {
     setProductPage(1);
     setProducts([]);
     setProductHasMore(true);
-  }, [debouncedProductSearch]);
+  }, [debouncedProductSearch, productCollectionId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      setProductCollectionsLoading(true);
+      try {
+        const r = await fetch('/api/admin/product-collections', { credentials: 'include' });
+        if (!r.ok) throw new Error('collections');
+        const j = (await r.json()) as { items?: ProductCustomCollectionItem[] };
+        if (!cancelled) setProductCollections(Array.isArray(j.items) ? j.items : []);
+      } catch {
+        if (!cancelled) setProductCollections([]);
+      } finally {
+        if (!cancelled) setProductCollectionsLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -240,6 +275,7 @@ export function MainPage({ shopDomain }: MainPageProps) {
       setProductLoading(true);
       try {
         const qs = new URLSearchParams({ page: String(productPage), q: debouncedProductSearch });
+        if (productCollectionId) qs.set('collection_id', productCollectionId);
         const r = await fetch(`/api/admin/products?${qs}`, { credentials: 'include' });
         if (!r.ok) throw new Error('products');
         const j = (await r.json()) as { items: AdminContentListItem[]; has_more: boolean };
@@ -258,7 +294,7 @@ export function MainPage({ shopDomain }: MainPageProps) {
     return () => {
       cancelled = true;
     };
-  }, [debouncedProductSearch, productPage]);
+  }, [debouncedProductSearch, productPage, productCollectionId]);
 
   const loadDetail = useCallback(async (item: AdminContentListItem) => {
     const qs = new URLSearchParams({ type: contentType, id: item.id });
@@ -275,21 +311,29 @@ export function MainPage({ shopDomain }: MainPageProps) {
   }, [contentType]);
 
   const loadBlocks = useCallback(async (sel: Selected) => {
-    const r = await fetch(`/api/admin/blocks/${sel.type}/${sel.id}`, { credentials: 'include' });
-    const setEmpty = () => {
+    const qs = new URLSearchParams();
+    if (sel.type === 'article' && sel.blog_id) qs.set('blog_id', sel.blog_id);
+    const q = qs.toString();
+    const r = await fetch(
+      `/api/admin/blocks/${sel.type}/${sel.id}${q ? `?${q}` : ''}`,
+      { credentials: 'include' },
+    );
+    const setEmpty = (staleOnHaravan?: boolean) => {
       setBlocks([]);
       setActiveBlockId(null);
       setPersistedSig(serializeBlocksSignature([]));
+      if (staleOnHaravan !== undefined) setHaravanHasStaleWidget(staleOnHaravan);
     };
     if (!r.ok) {
-      setEmpty();
+      setEmpty(false);
       return;
     }
-    const j = (await r.json()) as { blocks: WidgetBlockRow[] };
+    const j = (await r.json()) as { blocks: WidgetBlockRow[]; haravan_has_widget_markup?: boolean };
     const list = j.blocks ?? [];
     if (list.length === 0) {
-      setEmpty();
+      setEmpty(Boolean(j.haravan_has_widget_markup));
     } else {
+      setHaravanHasStaleWidget(false);
       setBlocks(list);
       setActiveBlockId(list[0]?.id ?? null);
       setPersistedSig(serializeBlocksSignature(list));
@@ -300,6 +344,7 @@ export function MainPage({ shopDomain }: MainPageProps) {
     async (item: AdminContentListItem) => {
       setAddBlockGate(null);
       setBlocks([]);
+      setHaravanHasStaleWidget(false);
       setPersistedSig(serializeBlocksSignature([]));
       const detail = await loadDetail(item);
       const sel: Selected = {
@@ -356,6 +401,7 @@ export function MainPage({ shopDomain }: MainPageProps) {
       if (!selected) return;
       const blocksToSave = opts?.blocksOverride ?? blocks;
       setSaving(true);
+      setGlobalLoading(true);
       try {
         const payload = {
           content_type: selected.type,
@@ -425,7 +471,8 @@ export function MainPage({ shopDomain }: MainPageProps) {
             }
           }
 
-          /** Body Haravan đã chèn iframe — refetch để strip/inject preview khớp, tránh block “trôi” / mất chrome. */
+          /** Body Haravan đã chèn placeholder (hoặc iframe cũ) — refetch để strip/inject preview khớp. */
+          let refreshedBodyHtml: string | undefined;
           try {
             const detail = await loadDetail({
               id: selected.id,
@@ -435,6 +482,7 @@ export function MainPage({ shopDomain }: MainPageProps) {
               blog_handle: selected.blog_handle,
             });
             if (detail) {
+              refreshedBodyHtml = detail.body_html;
               setSelected((s) =>
                 s && s.id === selected.id
                   ? { ...s, body_html: detail.body_html, title: detail.title, handle: detail.handle ?? s.handle }
@@ -445,19 +493,31 @@ export function MainPage({ shopDomain }: MainPageProps) {
             /* ignore */
           }
 
+          if (list.length === 0) {
+            setHaravanHasStaleWidget(
+              hasHaravanWidgetMarkupInHtml(refreshedBodyHtml ?? selected.body_html),
+            );
+          } else {
+            setHaravanHasStaleWidget(false);
+          }
+
           setPersistedSig(serializeBlocksSignature(list));
           setAddBlockGate(null);
           if (!opts?.silent) {
-            if (j.haravan_touched) {
+            if (list.length === 0 && j.haravan_touched) {
+              showToast('Đã gỡ mã widget trên Haravan.', 'success');
+            } else if (list.length === 0 && j.haravan_touch_error) {
+              showToast(`Không gỡ được trên Haravan: ${j.haravan_touch_error}`, 'warning');
+            } else if (j.haravan_touched) {
               const emb = j.haravan_embed;
               if (list.length > 0 && emb && !emb.iframe_in_body) {
                 showToast(
-                  'Đã lưu HTML tĩnh lên Haravan nhưng không chèn iframe (thiếu APP_ORIGIN / Host). Slider trong frame cần URL app public.',
+                  'Đã lưu HTML tĩnh lên Haravan nhưng không chèn placeholder widget (thiếu APP_ORIGIN / Host). Trên shop cần URL app public + snippet.',
                   'warning',
                 );
               } else if (emb?.iframe_in_body && emb.app_origin_source === 'request') {
                 showToast(
-                  'Đã lưu widget + iframe lên Haravan (origin lấy từ request — nên set APP_ORIGIN production cho ổn định).',
+                  'Đã lưu placeholder widget lên Haravan (origin từ request — nên set APP_ORIGIN production). Storefront: snippet thay placeholder bằng iframe.',
                   'success',
                 );
               } else {
@@ -482,6 +542,7 @@ export function MainPage({ shopDomain }: MainPageProps) {
         }
       } finally {
         setSaving(false);
+        setGlobalLoading(false);
       }
     },
     [selected, blocks, showToast, loadDetail],
@@ -508,6 +569,26 @@ export function MainPage({ shopDomain }: MainPageProps) {
     [selected, blocks, saveBlocks],
   );
 
+  const cleanHaravanStaleWidget = useCallback(() => {
+    if (!selected || blocks.length > 0) return;
+    setConfirm({
+      title: 'Gỡ mã widget trên Haravan',
+      message:
+        'Thao tác này xóa placeholder và comment widget trong mô tả Haravan. Block trong app vẫn trống (không khôi phục sản phẩm đã xóa khỏi DB).',
+      onOk: () => {
+        setConfirm(null);
+        void saveBlocks({ blocksOverride: [] });
+      },
+    });
+  }, [selected, blocks.length, saveBlocks]);
+
+  useEffect(() => {
+    if (!selected || blocks.length > 0) return;
+    if (hasHaravanWidgetMarkupInHtml(selected.body_html)) {
+      setHaravanHasStaleWidget(true);
+    }
+  }, [selected, blocks.length, selected?.body_html]);
+
   const addProductToActive = useCallback(
     async (it: AdminContentListItem) => {
       if (!selected) {
@@ -532,39 +613,44 @@ export function MainPage({ shopDomain }: MainPageProps) {
         targetBlockId = bid;
       }
 
-      const snapFull = await fetchProductSnapshotFromApi(it.id);
-      const snap = snapFull ?? itemToSnapshot(it);
+      setGlobalLoading(true);
+      try {
+        const snapFull = await fetchProductSnapshotFromApi(it.id);
+        const snap = snapFull ?? itemToSnapshot(it);
 
-      if (blocks.length === 0) {
-        const nb: WidgetBlockRow = {
-          ...emptyBlock(0, selected.type, selected.id),
-          product_ids: [it.id],
-          products_cache: [snap],
-        };
-        setBlocks([nb]);
-        setActiveBlockId(nb.id);
-        setPickerFlashProductId(it.id);
-        window.setTimeout(() => setPickerFlashProductId(null), 900);
-        return;
-      }
-      if (!targetBlockId) return;
-      const bid = targetBlockId;
-      let added = false;
-      setBlocks((prev) =>
-        prev.map((b) => {
-          if (b.id !== bid) return b;
-          if (b.product_ids.includes(it.id) || b.product_ids.length >= maxProducts) return b;
-          added = true;
-          return {
-            ...b,
-            product_ids: [...b.product_ids, it.id],
-            products_cache: [...b.products_cache, snap],
+        if (blocks.length === 0) {
+          const nb: WidgetBlockRow = {
+            ...emptyBlock(0, selected.type, selected.id),
+            product_ids: [it.id],
+            products_cache: [snap],
           };
-        }),
-      );
-      if (added) {
-        setPickerFlashProductId(it.id);
-        window.setTimeout(() => setPickerFlashProductId(null), 900);
+          setBlocks([nb]);
+          setActiveBlockId(nb.id);
+          setPickerFlashProductId(it.id);
+          window.setTimeout(() => setPickerFlashProductId(null), 900);
+          return;
+        }
+        if (!targetBlockId) return;
+        const bid = targetBlockId;
+        let added = false;
+        setBlocks((prev) =>
+          prev.map((b) => {
+            if (b.id !== bid) return b;
+            if (b.product_ids.includes(it.id) || b.product_ids.length >= maxProducts) return b;
+            added = true;
+            return {
+              ...b,
+              product_ids: [...b.product_ids, it.id],
+              products_cache: [...b.products_cache, snap],
+            };
+          }),
+        );
+        if (added) {
+          setPickerFlashProductId(it.id);
+          window.setTimeout(() => setPickerFlashProductId(null), 900);
+        }
+      } finally {
+        setGlobalLoading(false);
       }
     },
     [selected, blocks, activeBlock, maxProducts, showToast],
@@ -634,6 +720,10 @@ export function MainPage({ shopDomain }: MainPageProps) {
       enable_add_to_cart: config?.enable_add_to_cart ?? true,
       enable_quick_view: config?.enable_quick_view ?? false,
       show_price: config?.show_price ?? true,
+      show_variants: config?.show_variants ?? false,
+      show_quantity: config?.show_quantity ?? false,
+      show_product_thumbs: config?.show_product_thumbs ?? true,
+      product_thumb_count: config?.product_thumb_count ?? 4,
       enable_contact: config?.enable_contact ?? false,
       contact_label: config?.contact_label ?? 'Liên hệ',
       contact_url: config?.contact_url ?? '',
@@ -643,6 +733,10 @@ export function MainPage({ shopDomain }: MainPageProps) {
       config?.enable_add_to_cart,
       config?.enable_quick_view,
       config?.show_price,
+      config?.show_variants,
+      config?.show_quantity,
+      config?.show_product_thumbs,
+      config?.product_thumb_count,
       config?.enable_contact,
       config?.contact_label,
       config?.contact_url,
@@ -673,6 +767,7 @@ export function MainPage({ shopDomain }: MainPageProps) {
 
   return (
     <div className="grid h-[calc(100vh-57px)] min-h-0 grid-cols-1 gap-0 lg:grid-cols-12">
+      <LoadingOverlay show={saving || globalLoading} />
       <div className="flex h-full min-h-0 flex-col overflow-hidden lg:col-span-3">
         <ContentList
           contentType={contentType}
@@ -716,13 +811,17 @@ export function MainPage({ shopDomain }: MainPageProps) {
             addBlockGate={addBlockGate}
             onSaveUnsavedBeforeAdd={() => void saveBlocks({ thenAddBlock: true })}
             onReviewUnsavedBeforeAdd={onReviewUnsavedBeforeAdd}
+            haravanHasStaleWidget={haravanHasStaleWidget}
+            onCleanHaravanStaleWidget={() => cleanHaravanStaleWidget()}
             liveStorefrontUrl={liveStorefrontUrl}
             haravanAdminEditUrl={haravanAdminEditUrl}
             previewAppearance={
               config
                 ? {
-                    primaryColor: config.primary_color?.trim() || '#e84040',
-                    fontFamily: config.font_family?.trim() || undefined,
+                    primaryColor: config.primary_color?.trim() || '#1d9e75',
+                    fontFamily:
+                      resolveWidgetFontFamily(config.font_import_url, config.font_family) ||
+                      undefined,
                   }
                 : null
             }
@@ -737,6 +836,10 @@ export function MainPage({ shopDomain }: MainPageProps) {
         <ProductPicker
           search={productSearch}
           onSearchChange={setProductSearch}
+          collections={productCollections}
+          collectionId={productCollectionId}
+          onCollectionChange={setProductCollectionId}
+          collectionsLoading={productCollectionsLoading}
           items={products}
           loading={productLoading}
           hasMore={productHasMore}

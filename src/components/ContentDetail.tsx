@@ -5,7 +5,6 @@ import type { PositionOption } from '@/lib/positionParser';
 import { buildArticleBodyPreviewHtml, buildContentPreviewHtml, type PreviewStorefrontFlags } from '@/lib/previewContentHtml';
 import { cn } from '@/lib/cn';
 import { useSwiperPreview } from '@/hooks/useSwiperPreview';
-import { BlockPreviewChrome } from '@/components/BlockPreviewChrome';
 import { BlockConfigAccordion } from '@/components/BlockConfigAccordion';
 
 interface ContentDetailProps {
@@ -26,6 +25,8 @@ interface ContentDetailProps {
   addBlockGate: { stt: number } | null;
   onSaveUnsavedBeforeAdd: () => void;
   onReviewUnsavedBeforeAdd: () => void;
+  haravanHasStaleWidget?: boolean;
+  onCleanHaravanStaleWidget?: () => void;
   liveStorefrontUrl: string | null;
   haravanAdminEditUrl: string | null;
   previewAppearance?: {
@@ -52,6 +53,8 @@ export function ContentDetail({
   addBlockGate,
   onSaveUnsavedBeforeAdd,
   onReviewUnsavedBeforeAdd,
+  haravanHasStaleWidget = false,
+  onCleanHaravanStaleWidget,
   liveStorefrontUrl,
   haravanAdminEditUrl,
   previewAppearance,
@@ -98,6 +101,32 @@ export function ContentDetail({
     if (!root) return;
     const onClick = (e: MouseEvent) => {
       const t = e.target as HTMLElement;
+
+      const vsw = t.closest('.wg-variant-swatch');
+      if (vsw && root.contains(vsw)) {
+        const card = vsw.closest('.wg-product-card');
+        const mainImg = card?.querySelector<HTMLImageElement>('.wg-product-image-wrap img');
+        const src = vsw.getAttribute('data-src');
+        if (mainImg && src) mainImg.src = src;
+        card?.querySelectorAll('.wg-variant-swatch').forEach((el) => el.classList.remove('active'));
+        vsw.classList.add('active');
+        const cartBtn = card?.querySelector<HTMLElement>('.wg-btn-addcart');
+        const vid = vsw.getAttribute('data-variant-id');
+        if (cartBtn && vid) cartBtn.setAttribute('data-variant-id', vid);
+        return;
+      }
+
+      const thumb = t.closest('.wg-thumb');
+      if (thumb && root.contains(thumb) && !thumb.classList.contains('wg-variant-swatch')) {
+        const card = thumb.closest('.wg-product-card');
+        const mainImg = card?.querySelector<HTMLImageElement>('.wg-product-image-wrap img');
+        const src = thumb.getAttribute('data-src');
+        if (mainImg && src) mainImg.src = src;
+        card?.querySelectorAll('.wg-thumb').forEach((el) => el.classList.remove('active'));
+        thumb.classList.add('active');
+        return;
+      }
+
       if (t.closest('a') || t.closest('button') || t.closest('input')) return;
       const slot = t.closest('[data-wg-block-id]');
       const id = slot?.getAttribute('data-wg-block-id');
@@ -110,7 +139,7 @@ export function ContentDetail({
   }, [fullPreviewHtml, blocks.length, onActiveBlock]);
 
   const previewSurfaceStyle = useMemo((): CSSProperties => {
-    const primary = (previewAppearance?.primaryColor ?? '#e84040').trim() || '#e84040';
+    const primary = (previewAppearance?.primaryColor ?? '#1d9e75').trim() || '#1d9e75';
     const font = previewAppearance?.fontFamily?.trim();
     const s: CSSProperties & Record<string, string> = { '--wg-color': primary };
     if (font) s['--wg-font'] = font;
@@ -189,17 +218,35 @@ export function ContentDetail({
         </div>
 
         {blocks.length === 0 ? (
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-white px-3 py-3">
-            <p className="text-xs text-slate-600">Chưa có block sản phẩm trên bài này.</p>
-            <button
-              type="button"
-              onClick={onAddBlock}
-              disabled={blocks.length >= maxBlocks}
-              className="inline-flex items-center gap-1 rounded-lg bg-[#1d9e75] px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <Plus className="size-3.5" />
-              Thêm block
-            </button>
+          <div className="shrink-0 border-t border-slate-200 bg-white px-3 py-3">
+            {haravanHasStaleWidget ? (
+              <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5">
+                <p className="text-xs font-medium leading-snug text-amber-950">
+                  Haravan vẫn còn mã widget cũ (placeholder / comment) trong mô tả, trong khi app không còn
+                  block trong DB. Gỡ trên Haravan để admin và storefront không còn skin widget.
+                </p>
+                <button
+                  type="button"
+                  onClick={onCleanHaravanStaleWidget}
+                  disabled={saving || !onCleanHaravanStaleWidget}
+                  className="mt-2 inline-flex items-center rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-950 hover:bg-amber-100/80 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {saving ? 'Đang gỡ…' : 'Gỡ mã widget trên Haravan'}
+                </button>
+              </div>
+            ) : null}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-slate-600">Chưa có block sản phẩm trên bài này.</p>
+              <button
+                type="button"
+                onClick={onAddBlock}
+                disabled={blocks.length >= maxBlocks}
+                className="inline-flex items-center gap-1 rounded-lg bg-[#1d9e75] px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Plus className="size-3.5" />
+                Thêm block
+              </button>
+            </div>
           </div>
         ) : (
           <div className="flex min-h-0 flex-1 flex-col bg-white">
@@ -231,7 +278,7 @@ export function ContentDetail({
                   type="button"
                   onClick={onSave}
                   disabled={saving || !canSave}
-                  className="rounded-lg bg-[#1d9e75] px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex w-[7.5rem] items-center justify-center rounded-lg bg-[#1d9e75] px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {saving ? 'Đang lưu…' : 'Lưu'}
                 </button>
@@ -239,23 +286,13 @@ export function ContentDetail({
                   type="button"
                   onClick={onAddBlock}
                   disabled={blocks.length >= maxBlocks}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex w-[7.5rem] items-center justify-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <Plus className="size-3.5" />
+                  <Plus className="size-3.5 shrink-0" />
                   Thêm block
                 </button>
               </div>
             </div>
-
-            {activeBlock ? (
-              <div className="wg-admin-block-chrome flex min-h-9 shrink-0 items-center gap-2 border-b border-slate-100 bg-white px-3 py-1.5">
-                <BlockPreviewChrome
-                  variant="embedded"
-                  displayTitle={`Block sản phẩm ${activeBlockOrdinal}`}
-                  onDelete={() => onDeleteBlock(activeBlock.id)}
-                />
-              </div>
-            ) : null}
 
             {addBlockGate ? (
               <div className="shrink-0 border-b border-amber-200 bg-amber-50 px-3 py-2">
@@ -289,6 +326,7 @@ export function ContentDetail({
                   blockOrdinal={activeBlockOrdinal}
                   positionOptions={positionOptions}
                   onChange={(next) => onChangeBlock(activeBlock.id, next)}
+                  onDelete={() => onDeleteBlock(activeBlock.id)}
                 />
               </div>
             ) : null}

@@ -1,15 +1,16 @@
 import type { Request, Response } from 'express';
+import { logger } from '../../lib/logger.js';
+import { WIDGET_DEFAULTS } from '../../lib/widgetDefaults.js';
+import { handleAppSubscriptionUpdate } from './handlers/appSubscriptionUpdate.js';
 import { handleAppUninstalled } from './handlers/appUninstalled.js';
-import { handleShopUpdate } from './handlers/shopUpdate.js';
-import { handleProductUpdated } from './handlers/productUpdated.js';
 import { handleProductDeleted } from './handlers/productDeleted.js';
+import { handleProductUpdated } from './handlers/productUpdated.js';
 
 export const WEBHOOK_TOPICS_ACTIVE = [
   'app/uninstalled',
-  'shop/update',
   'products/update',
   'products/deleted',
-  // 'app_subscriptions/update', // TODO: bật khi có billing scope + subscribe topic
+  ...(WIDGET_DEFAULTS.BILLING_ENABLED ? (['app_subscriptions/update'] as const) : []),
 ];
 
 export async function dispatchWebhook(topic: string, req: Request, _res: Response): Promise<void> {
@@ -17,16 +18,19 @@ export async function dispatchWebhook(topic: string, req: Request, _res: Respons
     case 'app/uninstalled':
       await handleAppUninstalled(req);
       return;
-    case 'shop/update':
-      await handleShopUpdate(req);
-      return;
     case 'products/update':
       await handleProductUpdated(req);
       return;
     case 'products/deleted':
       await handleProductDeleted(req);
       return;
+    case 'app_subscriptions/update':
+      if (WIDGET_DEFAULTS.BILLING_ENABLED) {
+        await handleAppSubscriptionUpdate(req);
+      }
+      return;
     default:
+      logger.warn('webhook: unhandled topic', { topic });
       return;
   }
 }

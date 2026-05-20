@@ -2,6 +2,7 @@ import type {
   AdminContentListItem,
   AdminContentsResponse,
   AdminProductsResponse,
+  ProductCustomCollectionItem,
   ProductImage,
   ProductSnapshot,
   ProductVariant,
@@ -9,6 +10,7 @@ import type {
   WidgetContentType,
   WidgetPublicRenderFlags,
 } from '../types/widget.js';
+import { buildHaravanProductBodyPlain } from './haravanProductDescription.js';
 import { mergeHaravanBodyWithStaticBlocksAndWidgetFrame } from './mergeBodyForHaravan.js';
 
 const API = 'https://apis.haravan.com';
@@ -305,12 +307,15 @@ async function fetchHaravanProductsJsonPage(
   accessToken: string,
   apiPage: number,
   batchLimit: number,
+  collectionId?: string,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
 ): Promise<any[]> {
   const qs = new URLSearchParams();
   qs.set('page', String(apiPage));
   qs.set('limit', String(batchLimit));
   qs.set('fields', PRODUCT_LIST_FIELDS);
+  const cid = collectionId?.trim();
+  if (cid) qs.set('collection_id', cid);
   const { ok, data } = await haravanJson<{ products?: unknown[] }>(
     `/com/products.json?${qs.toString()}`,
     accessToken,
@@ -323,9 +328,41 @@ async function fetchHaravanProductSummariesBatch(
   accessToken: string,
   apiPage: number,
   batchLimit: number,
+  collectionId?: string,
 ): Promise<{ items: AdminContentListItem[]; rawCount: number }> {
-  const raw = await fetchHaravanProductsJsonPage(accessToken, apiPage, batchLimit);
+  const raw = await fetchHaravanProductsJsonPage(accessToken, apiPage, batchLimit, collectionId);
   return { items: raw.map(mapProductSummary), rawCount: raw.length };
+}
+
+const CUSTOM_COLLECTION_PAGE_LIMIT = 250;
+const CUSTOM_COLLECTION_MAX_PAGES = 40;
+
+/** Gom toàn bộ custom collection (phân trang Haravan) cho select nhóm SP. */
+export async function listAllCustomCollectionsForPicker(
+  accessToken: string,
+): Promise<ProductCustomCollectionItem[]> {
+  const out: ProductCustomCollectionItem[] = [];
+  for (let p = 1; p <= CUSTOM_COLLECTION_MAX_PAGES; p += 1) {
+    const qs = new URLSearchParams();
+    qs.set('page', String(p));
+    qs.set('limit', String(CUSTOM_COLLECTION_PAGE_LIMIT));
+    qs.set('published_status', 'any');
+    qs.set('fields', 'id,title,handle');
+    const { ok, data } = await haravanJson<{
+      custom_collections?: { id?: unknown; title?: unknown; handle?: unknown }[];
+    }>(`/com/custom_collections.json?${qs.toString()}`, accessToken);
+    if (!ok || !data?.custom_collections?.length) break;
+    for (const c of data.custom_collections) {
+      out.push({
+        id: String(c.id ?? ''),
+        title: String(c.title ?? ''),
+        handle: String(c.handle ?? ''),
+      });
+    }
+    if (data.custom_collections.length < CUSTOM_COLLECTION_PAGE_LIMIT) break;
+  }
+  out.sort((a, b) => a.title.localeCompare(b.title, 'vi', { sensitivity: 'base' }));
+  return out.filter((c) => c.id.length > 0);
 }
 
 export async function listProductsPage(
@@ -333,11 +370,13 @@ export async function listProductsPage(
   page: number,
   limit: number,
   q: string,
+  collectionId?: string,
 ): Promise<AdminProductsResponse> {
   const qq = q.trim().toLowerCase();
+  const cid = collectionId?.trim() || undefined;
 
   if (!qq) {
-    const { items, rawCount } = await fetchHaravanProductSummariesBatch(accessToken, page, limit);
+    const { items, rawCount } = await fetchHaravanProductSummariesBatch(accessToken, page, limit, cid);
     return {
       items,
       page,
@@ -348,7 +387,7 @@ export async function listProductsPage(
 
   const matches: AdminContentListItem[] = [];
   for (let apiPage = 1; apiPage <= PRODUCT_SEARCH_MAX_API_PAGES; apiPage += 1) {
-    const raw = await fetchHaravanProductsJsonPage(accessToken, apiPage, PRODUCT_SEARCH_BATCH);
+    const raw = await fetchHaravanProductsJsonPage(accessToken, apiPage, PRODUCT_SEARCH_BATCH, cid);
     if (raw.length === 0) break;
     for (const row of raw) {
       if (productRawMatchesQuery(row, qq)) matches.push(mapProductSummary(row));
@@ -651,7 +690,7 @@ export async function getShopDomain(accessToken: string): Promise<string | null>
 }
 
 /**
- * Đẩy block lên Haravan: có APP_ORIGIN → body chỉ iframe widget-frame; không có → chỉ HTML tĩnh (wg:widget-blocks).
+ * Đẩy block lên Haravan: có APP_ORIGIN → body chứa `<div class="wg-block-placeholder">` (snippet thay bằng iframe); không có → HTML tĩnh (wg:widget-blocks).
  */
 export async function pushWidgetBlocksToHaravanBody(
   accessToken: string,
@@ -701,6 +740,7 @@ export async function pushWidgetBlocksToHaravanBody(
         orgId: embed.orgId,
         contentType: type,
         contentId: id,
+        blogId,
       });
       const put = await haravanJson(`/web/blogs/${blogId}/articles/${id}.json`, accessToken, {
         method: 'PUT',
@@ -724,9 +764,16 @@ export async function pushWidgetBlocksToHaravanBody(
         contentType: type,
         contentId: id,
       });
+      const bodyPlain = buildHaravanProductBodyPlain(merged);
       const put = await haravanJson(`/com/products/${id}.json`, accessToken, {
         method: 'PUT',
-        body: JSON.stringify({ product: { ...p, body_html: merged } }),
+        body: JSON.stringify({
+          product: {
+            ...p,
+            body_html: merged,
+            ...(bodyPlain != null ? { body_plain: bodyPlain } : {}),
+          },
+        }),
       });
       if (!put.ok) {
         return { ok: false, message: `put_product_failed:${put.status}:${haravanErrorHint(put.rawText, put.status)}` };

@@ -9,8 +9,12 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700;800&display=swap" />
     <style>
          :root {
-            --wg-color: #e84040;
+            --wg-color: #1d9e75;
             --wg-font: 'Be Vietnam Pro', system-ui, sans-serif;
+            --swiper-pagination-bullet-width: 6px;
+            --swiper-pagination-bullet-height: 6px;
+            --swiper-pagination-bullet-inactive-color: var(--wg-color, #1d9e75);
+            --swiper-pagination-bullet-inactive-opacity: 0.5;
         }
         
         * {
@@ -117,11 +121,79 @@
         
         .wg-block--slider .wg-slider[data-wg-overflow="1"] .swiper-pagination {
             bottom: 4px !important;
+            left: 50% !important;
+            transform: translateX(-50%);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: max-content;
+            background-color: #FFFFFF;
+            padding: 11px 13px;
+            border-radius: 10px;
+            box-shadow: 0 0 2px 0px rgba(0, 0, 0, 0.3);
+        }
+        
+        .wg-block--slider .wg-slider .swiper-pagination-bullet {
+            background: var(--wg-color, #1d9e75);
+            opacity: 0.5;
+        }
+        
+        .wg-block--slider .wg-slider .swiper-pagination-bullet-active {
+            background: var(--wg-color, #1d9e75);
+            opacity: 1;
         }
         
         .wg-block--slider .wg-slider .swiper-button-prev,
         .wg-block--slider .wg-slider .swiper-button-next {
-            color: #1d9e75;
+            width: 28px;
+            height: 28px;
+            margin-top: 0;
+            border-radius: 50%;
+            background: var(--wg-color, #1d9e75);
+            color: #fff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .wg-block--slider .wg-slider .swiper-button-prev::after,
+        .wg-block--slider .wg-slider .swiper-button-next::after {
+            content: '';
+            display: block;
+            width: 14px;
+            height: 14px;
+            font-size: 0;
+            font-family: unset;
+            background-repeat: no-repeat;
+            background-position: center;
+            background-size: contain;
+            top: 30%;
+        }
+        
+        .wg-block--slider .wg-slider .swiper-button-prev::after {
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m15 18-6-6 6-6'/%3E%3C/svg%3E");
+        }
+        
+        .wg-block--slider .wg-slider .swiper-button-next::after {
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E");
+        }
+        
+        .wg-block--slider .wg-slider .swiper-button-prev svg,
+        .wg-block--slider .wg-slider .swiper-button-next svg {
+            display: none;
+        }
+        
+        .wg-block--slider .wg-slider .swiper-button-prev {
+            left: 4px;
+        }
+        
+        .wg-block--slider .wg-slider .swiper-button-next {
+            right: 4px;
+        }
+        
+        .wg-block--slider .wg-slider .swiper-button-disabled {
+            opacity: 0.4;
+            pointer-events: none;
         }
         
         .wg-block--slider .swiper-wrapper {
@@ -226,10 +298,39 @@
             transform: scale(1.04);
         }
         
-        .wg-product-thumbs {
+        .wg-product-thumbs,
+        .wg-product-variants {
             display: flex;
+            flex-wrap: wrap;
             gap: 6px;
-            padding: 8px 0px 4px;
+            padding: 8px 0 4px;
+        }
+        
+        .wg-variant-swatch {
+            padding: 0;
+            border: none;
+            background: transparent;
+            cursor: pointer;
+            flex-shrink: 0;
+        }
+        
+        .wg-variant-swatch--text {
+            min-width: 2.25rem;
+            height: 2rem;
+            padding: 0 0.5rem;
+            border-radius: 7px;
+            border: 1.5px solid #e2e8f0;
+            background: #f8fafc;
+            font-size: 11px;
+            font-weight: 600;
+            color: #475569;
+            line-height: 1;
+        }
+        
+        .wg-variant-swatch--text.active {
+            border-color: var(--wg-color);
+            color: var(--wg-color);
+            background: #ecfdf5;
         }
         
         .wg-thumb {
@@ -273,7 +374,7 @@
         }
         
         .wg-product-name-link:hover .wg-product-name {
-            color: var(--wg-link-hover, var(--wg-color, #e84040));
+            color: var(--wg-link-hover, var(--wg-color, #1d9e75));
         }
         
         .wg-product-name {
@@ -478,6 +579,15 @@
             flex-shrink: 0;
             transform: translateX(2px);
         }
+        
+        .wg-btn-addcart-label {
+            line-height: 1.2;
+            white-space: nowrap;
+        }
+        
+        .wg-btn-addcart--solo .wg-btn-addcart-label {
+            font-size: 12px;
+        }
         /* ===== TOAST (in iframe — fallback khi snippet chưa kịp toast trên page) ===== */
         
         .wg-toast {
@@ -510,14 +620,20 @@
             .wg-product-actions {
                 gap: 6px;
             }
-            .wg-btn-addcart {
+            .wg-btn-addcart:not(.wg-btn-addcart--solo) {
                 font-size: 0;
                 flex: 0.5;
                 padding: 0;
                 max-width: 40px;
             }
-            .wg-btn-addcart svg {
+            .wg-btn-addcart:not(.wg-btn-addcart--solo) svg {
                 font-size: initial;
+            }
+            .wg-btn-addcart--solo {
+                flex: 1 1 auto;
+                max-width: none;
+                padding: 0 12px;
+                font-size: 12px;
             }
         }
     </style>
@@ -537,11 +653,13 @@
         var ORG_ID = WG_PARAMS.get('org') || '';
         var CONTENT_TYPE = WG_PARAMS.get('ct') || '';
         var CONTENT_ID = WG_PARAMS.get('cid') || '';
+        /** Article: Haravan blog id — cần để đọc metafield + API public. */
+        var BLOG_ID = WG_PARAMS.get('bid') || '';
         /** Single-block mode: 1 iframe = 1 block. `bi` (block_index) lọc API trả đúng block của iframe này. */
         var BLOCK_INDEX = WG_PARAMS.get('bi');
 
         // ============================================================
-        // FETCH + INJECT BLOCKS + RESIZE PIPELINE
+        // FETCH + INJECT (chỉ storefront — snippet thay placeholder bằng iframe)
         // ============================================================
         var scheduleNotifyHeight;
         (function() {
@@ -591,9 +709,9 @@
                             slidesPerView: mobile,
                             spaceBetween: gap,
                             grabCursor: true,
-                            observer: true,
-                            observeParents: true,
-                            observeSlideChildren: true,
+                            //observer: true,
+                            //observeParents: true,
+                            //observeSlideChildren: true,
                             breakpoints: {
                                 768: {
                                     slidesPerView: desktop,
@@ -606,8 +724,7 @@
                             } : undefined,
                             pagination: overflow && pagEl ? {
                                 el: pagEl,
-                                clickable: true,
-                                dynamicBullets: true
+                                clickable: true
                             } : undefined,
                         });
                         swiperInstances.push(sw);
@@ -626,6 +743,7 @@
             var notifyTimer = null;
             var ro = null;
             var viewportListenersBound = false;
+            var wgFrameReadyPosted = false;
 
             function measureHeight() {
                 if (document.body) void document.body.offsetHeight;
@@ -640,6 +758,16 @@
 
             function notifyHeight() {
                 var h = measureHeight();
+                var root = document.getElementById('wg-root');
+                if (!wgFrameReadyPosted && root && root.children.length > 0) {
+                    wgFrameReadyPosted = true;
+                    try {
+                        window.parent.postMessage({
+                            type: 'wg-frame-ready',
+                            height: h
+                        }, '*');
+                    } catch (eReady) {}
+                }
                 try {
                     window.parent.postMessage({
                         type: 'wg-widget-frame-resize',
@@ -672,7 +800,7 @@
                 notifyTimer = setTimeout(function() {
                     notifyTimer = null;
                     runMeasurePipeline();
-                }, 100);
+                }, 32);
             };
 
             function bindViewportListeners() {
@@ -714,6 +842,9 @@
             var apiUrl = APP_URL + '/api/widget/blocks?content_type=' + encodeURIComponent(CONTENT_TYPE) +
                 '&content_id=' + encodeURIComponent(CONTENT_ID) +
                 '&org_id=' + encodeURIComponent(ORG_ID);
+            if (CONTENT_TYPE === 'article' && BLOG_ID) {
+                apiUrl += '&blog_id=' + encodeURIComponent(BLOG_ID);
+            }
             if (BLOCK_INDEX != null && BLOCK_INDEX !== '') {
                 apiUrl += '&bi=' + encodeURIComponent(BLOCK_INDEX);
             }
@@ -724,16 +855,27 @@
                 .then(function(res) {
                     var cfg = res.config || {};
                     window.__WG_PUBLIC_CFG = cfg;
-                    if (cfg.font_import_url) {
-                        var lid = 'wg-font-import-link';
-                        if (!document.getElementById(lid)) {
-                            var link = document.createElement('link');
-                            link.id = lid;
-                            link.rel = 'stylesheet';
-                            link.href = cfg.font_import_url;
-                            document.head.appendChild(link);
+                    function wgDeriveFontFamilyFromImportUrl(url) {
+                        var raw = String(url || '').trim();
+                        if (!raw) return '';
+                        try {
+                            var parsed = new URL(raw);
+                            var families = [];
+                            parsed.searchParams.forEach(function(val, key) {
+                                if (key !== 'family' && key.indexOf('family') !== 0) return;
+                                var name = String(val).split(':')[0].replace(/\+/g, ' ').trim();
+                                if (name) families.push(name);
+                            });
+                            if (!families.length) return '';
+                            var quoted = families.map(function(f) {
+                                return "'" + String(f).replace(/'/g, '') + "'";
+                            }).join(', ');
+                            return quoted + ', system-ui, sans-serif';
+                        } catch (eDerive) {
+                            return '';
                         }
                     }
+
                     var docEl = document.documentElement;
 
                     function wgSetThemeVar(el, name, val) {
@@ -741,7 +883,11 @@
                         else el.style.removeProperty(name);
                     }
                     if (cfg.primary_color) docEl.style.setProperty('--wg-color', cfg.primary_color);
-                    if (cfg.font_family) docEl.style.setProperty('--wg-font', cfg.font_family);
+                    var wgEffectiveFont = String(cfg.font_family || '').trim();
+                    if (!wgEffectiveFont && cfg.font_import_url) {
+                        wgEffectiveFont = wgDeriveFontFamilyFromImportUrl(cfg.font_import_url);
+                    }
+                    if (wgEffectiveFont) docEl.style.setProperty('--wg-font', wgEffectiveFont);
                     wgSetThemeVar(docEl, '--wg-page-bg', cfg.theme_page_bg);
                     wgSetThemeVar(docEl, '--wg-page-text', cfg.theme_page_text);
                     wgSetThemeVar(docEl, '--wg-title-text', cfg.theme_title_text);
@@ -760,10 +906,11 @@
                     try {
                         window.parent.postMessage({
                             type: 'wg-config',
-                            primaryColor: cfg.primary_color || '#e84040',
-                            fontFamily: cfg.font_family || '',
+                            primaryColor: cfg.primary_color || '#1d9e75',
+                            fontFamily: wgEffectiveFont || cfg.font_family || '',
                             fontImportUrl: cfg.font_import_url || '',
                             customCss: cfg.custom_css || '',
+                            themeCartCountSelector: cfg.theme_cart_count_selector || '',
                         }, '*');
                     } catch (eCfg) {}
                     var blocks = res.blocks;
@@ -780,6 +927,19 @@
                         var node = wrap.firstElementChild;
                         if (node) root.appendChild(node);
                     });
+                    notifyHeight();
+                    if (cfg.font_import_url) {
+                        var lid = 'wg-font-import-link';
+                        var linkEl = document.getElementById(lid);
+                        if (!linkEl) {
+                            linkEl = document.createElement('link');
+                            linkEl.id = lid;
+                            linkEl.rel = 'stylesheet';
+                            document.head.appendChild(linkEl);
+                        }
+                        linkEl.href = cfg.font_import_url;
+                        linkEl.addEventListener('load', scheduleNotifyHeight, { once: true });
+                    }
                     initSwipers(root);
                     try {
                         ro = new ResizeObserver(function() {
@@ -971,10 +1131,11 @@
                     enableContact: !!pub.enable_contact,
                     contactLabel: pub.contact_label || 'Liên hệ',
                     contactUrl: pub.contact_url || '',
-                    primaryColor: pub.primary_color || '#e84040',
+                    primaryColor: pub.primary_color || '#1d9e75',
                     fontFamily: pub.font_family || '',
                     fontImportUrl: pub.font_import_url || '',
                     customCss: pub.custom_css || '',
+                    themeCartCountSelector: pub.theme_cart_count_selector || '',
                 }, '*');
             } catch (e) {
                 wgShowToast('Không mở được quickview (snippet chưa cài?)', true);
@@ -988,8 +1149,41 @@
             var root = document.getElementById('wg-root');
             if (!root) return;
 
+            var navLink = e.target.closest && e.target.closest('.wg-storefront-nav');
+            if (navLink && root.contains(navLink)) {
+                var href = navLink.getAttribute('href');
+                if (!href || href === '#') return;
+                e.preventDefault();
+                try {
+                    window.parent.postMessage({ type: 'wg-navigate', url: href }, '*');
+                } catch (err) {
+                    try {
+                        if (window.top && window.top !== window) window.top.location.href = href;
+                        else window.location.href = href;
+                    } catch (err2) {
+                        window.location.href = href;
+                    }
+                }
+                return;
+            }
+
+            var vsw = e.target.closest && e.target.closest('.wg-variant-swatch');
+            if (vsw && root.contains(vsw)) {
+                var cardV = vsw.closest('.wg-product-card');
+                var mainImgV = cardV && cardV.querySelector('.wg-product-image-wrap img');
+                var srcV = vsw.dataset.src;
+                if (mainImgV && srcV) mainImgV.src = srcV;
+                cardV.querySelectorAll('.wg-variant-swatch').forEach(function(t2) {
+                    t2.classList.remove('active');
+                });
+                vsw.classList.add('active');
+                var cartV = cardV && cardV.querySelector('.wg-btn-addcart');
+                if (cartV && vsw.dataset.variantId) cartV.dataset.variantId = vsw.dataset.variantId;
+                return;
+            }
+
             var thumb = e.target.closest && e.target.closest('.wg-thumb');
-            if (thumb && root.contains(thumb)) {
+            if (thumb && root.contains(thumb) && !thumb.classList.contains('wg-variant-swatch')) {
                 var card = thumb.closest('.wg-product-card');
                 var mainImg = card && card.querySelector('.wg-product-image-wrap img');
                 var src = thumb.dataset.src;

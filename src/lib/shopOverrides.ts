@@ -8,26 +8,26 @@ import type { WidgetConfigParsed } from '../types/widget.js';
 export interface ShopOverride {
   /** Ghi đè bất kỳ field nào trong WidgetConfigParsed */
   config?: Partial<WidgetConfigParsed>;
+  /** true → bỏ qua check billing, luôn được dùng full feature dù chưa trả tiền */
+  bypass_billing?: boolean;
   /** Ghi chú nội bộ — tại sao shop này cần override */
   _note?: string;
 }
 
-/**
- * Map orgId → override.
- * Ví dụ:
- *   '200000123456': {
- *     config: { max_products_per_block: 30 },
- *     _note: 'Shop VIP, nâng giới hạn theo hợp đồng',
- *   },
- */
 export const SHOP_OVERRIDES: Record<string, ShopOverride> = {
-  // '200000123456': {
-  //   config: { primary_color: '#0055ff', max_products_per_block: 30 },
-  //   _note: 'Shop enterprise - thoả thuận riêng',
-  // },
+  /** Shop nội bộ — bypass billing mãi mãi */
+  '200000883969': {
+    bypass_billing: true,
+    _note: 'Internal shop - bypass billing forever',
+  },
 };
 
 /** Trả về override cho shop, hoặc {} nếu không có */
 export function getShopOverride(orgId: string): ShopOverride {
   return SHOP_OVERRIDES[orgId] ?? {};
+}
+
+/** Shop được miễn billing (override), bất kể BILLING_ENABLED. */
+export function shopBypassesBilling(orgId: string): boolean {
+  return getShopOverride(orgId).bypass_billing === true;
 }

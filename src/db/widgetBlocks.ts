@@ -1,3 +1,4 @@
+/** Đọc/ghi `widget_blocks` (Supabase) — nguồn chính cho admin + public render. */
 import { getSupabaseAdmin } from './client.js';
 import type {
   BlockDisplayType,
@@ -80,6 +81,7 @@ function mapRow(r: Record<string, unknown>): WidgetBlockRow {
     org_id: String(r.org_id),
     content_type: r.content_type as WidgetContentType,
     content_id: String(r.content_id),
+    blog_id: r.blog_id == null || r.blog_id === '' ? null : String(r.blog_id),
     block_index: Number(r.block_index),
     title: (() => {
       if (r.title == null) return null;
@@ -112,6 +114,7 @@ export async function listBlocksForContent(
     .eq('org_id', orgId)
     .eq('content_type', contentType)
     .eq('content_id', contentId)
+    .is('deleted_at', null)
     .order('block_index', { ascending: true });
   if (error) throw error;
   return (data ?? []).map((r) => mapRow(r as Record<string, unknown>));
@@ -122,6 +125,7 @@ export async function replaceBlocksForContent(
   contentType: WidgetContentType,
   contentId: string,
   blocks: Array<WidgetBlockInput & { products_cache: ProductSnapshot[] }>,
+  blogId?: string,
 ): Promise<WidgetBlockRow[]> {
   const admin = getSupabaseAdmin();
 
@@ -130,7 +134,8 @@ export async function replaceBlocksForContent(
     .delete()
     .eq('org_id', orgId)
     .eq('content_type', contentType)
-    .eq('content_id', contentId);
+    .eq('content_id', contentId)
+    .is('deleted_at', null);
   if (delErr) throw delErr;
 
   if (blocks.length === 0) return [];
@@ -140,6 +145,7 @@ export async function replaceBlocksForContent(
     org_id: orgId,
     content_type: contentType,
     content_id: contentId,
+    ...(contentType === 'article' && blogId ? { blog_id: blogId } : {}),
     block_index: b.block_index,
     title: b.title ?? null,
     position: b.position,
@@ -151,6 +157,7 @@ export async function replaceBlocksForContent(
     slider_mobile_count: b.slider_mobile_count,
     product_ids: b.product_ids,
     products_cache: b.products_cache,
+    deleted_at: null,
     updated_at: now,
   }));
 
@@ -163,6 +170,7 @@ export async function replaceBlocksForContent(
     .eq('org_id', orgId)
     .eq('content_type', contentType)
     .eq('content_id', contentId)
+    .is('deleted_at', null)
     .order('block_index', { ascending: true });
   if (selErr) throw selErr;
 

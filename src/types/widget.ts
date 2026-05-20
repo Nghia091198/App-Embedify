@@ -89,6 +89,8 @@ export interface WidgetBlockRow {
   org_id: string;
   content_type: WidgetContentType;
   content_id: string;
+  /** Haravan blog id khi content_type = article */
+  blog_id?: string | null;
   block_index: number;
   title: string | null;
   position: string;
@@ -133,12 +135,17 @@ export type WidgetConfigKey =
   | 'theme_button_color'
   | 'theme_link_hover_color'
   | 'show_price'
+  | 'show_variants'
+  | 'show_quantity'
+  | 'show_product_thumbs'
+  | 'product_thumb_count'
   | 'enable_contact'
   | 'contact_label'
   | 'contact_url'
   | 'custom_css'
   | 'font_import_url'
-  | 'font_family';
+  | 'font_family'
+  | 'theme_cart_count_selector';
 
 export interface WidgetConfigParsed {
   show_hidden_products: boolean;
@@ -156,12 +163,25 @@ export interface WidgetConfigParsed {
   theme_button_color: string;
   theme_link_hover_color: string;
   show_price: boolean;
+  /** Swatch phân loại trên card (ảnh variant / nhãn option). */
+  show_variants: boolean;
+  /** Bộ +/- số lượng trên card; tắt thì luôn thêm giỏ với qty = 1. */
+  show_quantity: boolean;
+  /** Gallery ảnh phụ `.wg-product-thumbs` dưới ảnh chính. */
+  show_product_thumbs: boolean;
+  /** Số thumb tối đa (1–8), chỉ khi `show_product_thumbs`. */
+  product_thumb_count: number;
   enable_contact: boolean;
   contact_label: string;
   contact_url: string;
   custom_css: string;
   font_import_url: string;
   font_family: string;
+  /**
+   * CSS selector badge giỏ trên theme storefront (vd. `.header-cart-count`).
+   * Rỗng = snippet không đoán selector mặc định.
+   */
+  theme_cart_count_selector: string;
 }
 
 /** Cờ render block (admin preview + HTML tĩnh Haravan; iframe lấy config live từ API). */
@@ -169,6 +189,11 @@ export interface WidgetPublicRenderFlags {
   enable_add_to_cart: boolean;
   enable_quick_view: boolean;
   show_price: boolean;
+  /** Swatch phân loại trên card (ảnh variant / nhãn option). */
+  show_variants: boolean;
+  show_quantity: boolean;
+  show_product_thumbs: boolean;
+  product_thumb_count: number;
   enable_contact: boolean;
   contact_label: string;
   contact_url: string;
@@ -207,4 +232,11 @@ export interface AdminProductsResponse {
   page: number;
   page_size: number;
   has_more: boolean;
+}
+
+/** Danh mục tùy chỉnh Haravan (nhóm sản phẩm) — dùng filter picker admin. */
+export interface ProductCustomCollectionItem {
+  id: string;
+  title: string;
+  handle: string;
 }

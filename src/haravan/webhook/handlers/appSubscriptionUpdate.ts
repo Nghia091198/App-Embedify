@@ -1,10 +1,22 @@
 import type { Request } from 'express';
 import { logger } from '../../../lib/logger.js';
 import { getSupabaseAdmin } from '../../../db/client.js';
+import { WIDGET_DEFAULTS } from '../../../lib/widgetDefaults.js';
 
 interface HaravanSubscriptionWebhook {
   org_id?: string | number;
   orgid?: string | number;
+  id?: string | number;
+  client_id?: string;
+  created_at?: string;
+  updated_at?: string;
+  expired_at?: string;
+  cancelled_at?: string | null;
+  name?: string;
+  price?: number;
+  plan_id?: string;
+  quantity?: number;
+  status?: string;
   app_subscription?: {
     id?: string | number;
     status?: string;
@@ -14,6 +26,8 @@ interface HaravanSubscriptionWebhook {
     activated_on?: string;
     billing_on?: string;
     trial_ends_on?: string;
+    expired_at?: string;
+    price?: number;
   };
 }
 
@@ -26,21 +40,39 @@ function parseOrgId(body: unknown): string | null {
   return null;
 }
 
-/**
- * Webhook `app_subscriptions/update` — billing Haravan.
- * Chủ yếu log + upsert nhẹ bảng shop_subscriptions (cần migration database/database.sql).
- * Phần billing đầy đủ để TODO trong comment theo prompt gốc.
- */
+function normalizePayload(body: HaravanSubscriptionWebhook): {
+  id: string | null;
+  status: string;
+  name: string;
+  price: number | undefined;
+  expired_at: string | undefined;
+} {
+  const nested = body.app_subscription;
+  return {
+    id:
+      body.id != null
+        ? String(body.id)
+        : nested?.id != null
+          ? String(nested.id)
+          : null,
+    status: String(body.status ?? nested?.status ?? 'unknown'),
+    name: String(body.name ?? nested?.name ?? 'unknown'),
+    price: body.price ?? nested?.price,
+    expired_at: body.expired_at ?? nested?.expired_at,
+  };
+}
+
 export async function handleAppSubscriptionUpdate(req: Request): Promise<void> {
   const orgId = parseOrgId(req.body);
-  const payload = req.body as HaravanSubscriptionWebhook;
-  const subscription = payload.app_subscription;
+  const raw = req.body as HaravanSubscriptionWebhook;
+  const payload = normalizePayload(raw);
 
   logger.info('app_subscription webhook received', {
     org_id: orgId,
-    status: subscription?.status,
-    plan: subscription?.name,
-    charge_id: subscription?.id != null ? String(subscription.id) : undefined,
+    status: payload.status,
+    plan: payload.name,
+    price: payload.price,
+    billing_enabled: WIDGET_DEFAULTS.BILLING_ENABLED,
   });
 
   if (!orgId) {
@@ -48,28 +80,49 @@ export async function handleAppSubscriptionUpdate(req: Request): Promise<void> {
     return;
   }
 
-  /*
-  TODO: Khi có scope billing đầy đủ — bật upsert paid_at / expires_at theo status.
-  try {
-    const admin = getSupabaseAdmin();
-    ...
-  } catch (err) { ... }
-  */
+  if (!WIDGET_DEFAULTS.BILLING_ENABLED) {
+    logger.info('app_subscription: billing not enabled, skipping', { org_id: orgId });
+    return;
+  }
 
   try {
     const admin = getSupabaseAdmin();
+    const status = payload.status;
+    const isActive = status === 'active';
+    const isCancelled = status === 'cancelled';
+    const isExpired = status === 'expired';
+
+    const paidAt = isActive ? new Date().toISOString() : null;
+    const expiresAt = payload.expired_at
+      ? new Date(payload.expired_at).toISOString()
+      : isActive
+        ? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString()
+        : null;
+
     await admin.from('shop_subscriptions').upsert(
       {
         org_id: orgId,
-        plan: subscription?.name ?? 'free',
-        status: subscription?.status ?? 'unknown',
-        haravan_charge_id: subscription?.id != null ? String(subscription.id) : null,
-        raw_payload: payload as unknown as Record<string, unknown>,
+        plan: payload.name,
+        status,
+        paid_at: paidAt,
+        expires_at: expiresAt,
+        haravan_charge_id: payload.id,
+        raw_payload: raw as unknown as Record<string, unknown>,
         updated_at: new Date().toISOString(),
       },
       { onConflict: 'org_id' },
     );
-  } catch {
-    /* bảng chưa migration hoặc lỗi DB — không chặn webhook */
+
+    logger.info('shop_subscription upserted', {
+      org_id: orgId,
+      status,
+      expires_at: expiresAt,
+      is_active: isActive,
+      is_cancelled: isCancelled,
+      is_expired: isExpired,
+    });
+  } catch (err) {
+    logger.error('handleAppSubscriptionUpdate DB failed', { org_id: orgId });
+    console.error('[webhook] app_subscriptions/update error:', err);
   }
 }

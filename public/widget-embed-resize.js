@@ -36,8 +36,18 @@
           continue;
         }
         if (e.origin !== expectedOrigin) continue;
-        fr.style.height = h + 'px';
-        if (!fr.style.transition) fr.style.transition = 'height 0.15s ease';
+        if (typeof window.wgOnIframeHeightApplied === 'function') {
+          window.wgOnIframeHeightApplied(fr, h);
+        } else {
+          fr.style.height = h + 'px';
+          if (!fr.style.transition) fr.style.transition = 'height 0.15s ease';
+          if (typeof window.wgAutoFixAncestorMaxHeight === 'function') {
+            window.wgAutoFixAncestorMaxHeight(fr, h);
+          }
+          if (typeof window.wgSyncSeemoreFromIframe === 'function') {
+            window.wgSyncSeemoreFromIframe(fr, h);
+          }
+        }
         break;
       } catch (e2) {}
     }
@@ -65,7 +75,14 @@
       }, 120);
     }
 
-    window.addEventListener('resize', requestAllWidgetFramesRemeasure, { passive: true });
+    window.addEventListener('resize', function () {
+      requestAllWidgetFramesRemeasure();
+      setTimeout(function () {
+        if (typeof window.wgScheduleSeemoreSyncAll === 'function') {
+          window.wgScheduleSeemoreSyncAll();
+        }
+      }, 180);
+    }, { passive: true });
     window.addEventListener(
       'orientationchange',
       function () {

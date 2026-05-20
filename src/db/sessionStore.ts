@@ -1,4 +1,8 @@
+import { logger } from '../lib/logger.js';
+import { restoreWidgetConfig, softDeleteWidgetConfig } from './widgetConfig.js';
 import { getSupabaseAdmin } from './client.js';
+
+const WIDGET_RESTORE_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 
 export interface HaravanSessionRow {
   id: string;
@@ -17,6 +21,15 @@ export interface HaravanSessionRow {
 
 export async function saveOAuthState(state: string, nonce: string, expiresAt: Date): Promise<void> {
   const admin = getSupabaseAdmin();
+
+  void admin
+    .from('haravan_oauth_states')
+    .delete()
+    .lt('expires_at', new Date().toISOString())
+    .then(({ error: cleanupErr }) => {
+      if (cleanupErr) console.warn('[oauth_state] cleanup expired failed:', cleanupErr.message);
+    });
+
   const { error } = await admin.from('haravan_oauth_states').insert({
     state,
     nonce,
@@ -133,11 +146,46 @@ export async function deleteSessionsByOrgId(orgId: string): Promise<void> {
 
 export async function deleteWidgetDataByOrgId(orgId: string): Promise<void> {
   const admin = getSupabaseAdmin();
-  await admin.from('widget_blocks').delete().eq('org_id', orgId);
-  await admin.from('widget_config').delete().eq('org_id', orgId);
+  const now = new Date().toISOString();
+
+  const { error: e1 } = await admin
+    .from('widget_blocks')
+    .update({ deleted_at: now })
+    .eq('org_id', orgId)
+    .is('deleted_at', null);
+  if (e1) throw e1;
+
+  await softDeleteWidgetConfig(orgId);
+
+  logger.info('widget data soft deleted', { org_id: orgId });
 }
 
-export async function deleteProfileBindingsByOrgId(orgId: string): Promise<void> {
+/**
+ * Khi merchant cài lại app sau khi đã gỡ: restore blocks/config soft-deleted trong 30 ngày.
+ */
+export async function restoreWidgetDataIfDeleted(orgId: string): Promise<void> {
   const admin = getSupabaseAdmin();
-  await admin.from('haravan_profile_bindings').delete().eq('haravan_org_id', orgId);
+  const thirtyDaysAgo = new Date(Date.now() - WIDGET_RESTORE_WINDOW_MS).toISOString();
+
+  const { data: blocksDeleted, error: checkErr } = await admin
+    .from('widget_blocks')
+    .select('id')
+    .eq('org_id', orgId)
+    .not('deleted_at', 'is', null)
+    .gte('deleted_at', thirtyDaysAgo)
+    .limit(1);
+  if (checkErr) throw checkErr;
+  if (!blocksDeleted?.length) return;
+
+  const { error: e1 } = await admin
+    .from('widget_blocks')
+    .update({ deleted_at: null })
+    .eq('org_id', orgId)
+    .not('deleted_at', 'is', null)
+    .gte('deleted_at', thirtyDaysAgo);
+  if (e1) throw e1;
+
+  await restoreWidgetConfig(orgId);
+
+  logger.info('widget data restored after reinstall', { org_id: orgId });
 }

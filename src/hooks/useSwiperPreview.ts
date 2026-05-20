@@ -96,7 +96,6 @@ export function useSwiperPreview(containerRef: RefObject<HTMLDivElement | null>,
                 ? {
                     el: pagEl,
                     clickable: true,
-                    dynamicBullets: true,
                   }
                 : undefined,
           });

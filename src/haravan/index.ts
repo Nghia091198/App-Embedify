@@ -16,7 +16,11 @@ import { HARAVAN_OAUTH_CALLBACK_PATH } from './shared/oauthCallbackPaths.js';
 import { haravanOAuthRawBodyMiddleware } from './shared/haravanOAuthRawBody.js';
 import { createWebhookRouter } from './webhook/index.js';
 import { WEBHOOK_TOPICS_ACTIVE } from './webhook/registry.js';
-import { subscribeWebhook, unsubscribeWebhook } from './webhook/subscribeApi.js';
+import {
+  listSubscribedWebhooks,
+  subscribeWebhook,
+  unsubscribeWebhook,
+} from './webhook/subscribeApi.js';
 import { registerWidgetRoutes } from '../widget/registerRoutes.js';
 
 function asyncHandler(
@@ -82,6 +86,13 @@ async function unsubscribeHandler(req: HaravanRequest, res: Response): Promise<v
   res.json({ ok });
 }
 
-async function webhookStatusHandler(_req: HaravanRequest, res: Response): Promise<void> {
-  res.json({ topics: WEBHOOK_TOPICS_ACTIVE });
+async function webhookStatusHandler(req: HaravanRequest, res: Response): Promise<void> {
+  const token = req.haravanSession?.access_token;
+  const subscribed =
+    token != null ? await listSubscribedWebhooks(token).catch(() => []) : [];
+  res.json({
+    topics_expected: WEBHOOK_TOPICS_ACTIVE,
+    subscribed,
+    has_app_uninstalled: subscribed.some((s) => s.event === 'app/uninstalled'),
+  });
 }

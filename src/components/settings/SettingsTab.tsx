@@ -4,6 +4,7 @@ import { useConfig } from '@/hooks/useConfig';
 import type { WidgetConfigParsed } from '@/types/widget';
 import { Toast } from '@/components/Toast';
 import { ThemeColorStudio } from '@/components/settings/ThemeColorStudio';
+import { deriveFontFamilyFromImportUrl } from '@/lib/widgetFont';
 
 type SubTab = 'general' | 'html-css';
 
@@ -17,12 +18,16 @@ const CONFIG_SNAPSHOT_KEYS: (keyof WidgetConfigParsed)[] = [
   'enable_quick_view',
   'primary_color',
   'show_price',
+  'show_quantity',
+  'show_product_thumbs',
+  'product_thumb_count',
   'enable_contact',
   'contact_label',
   'contact_url',
   'custom_css',
   'font_import_url',
   'font_family',
+  'theme_cart_count_selector',
 ];
 
 const COLOR_KEYS = new Set<keyof WidgetConfigParsed>(['primary_color']);
@@ -51,6 +56,7 @@ export function SettingsTab({ onBackToContent }: SettingsTabProps) {
   const [saving, setSaving] = useState(false);
   const [subTab, setSubTab] = useState<SubTab>('general');
   const [generalAccordion, setGeneralAccordion] = useState<GeneralAccordionId | null>('color');
+  const [cartBadgeGuideOpen, setCartBadgeGuideOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [toastVariant, setToastVariant] = useState<'success' | 'error'>('success');
 
@@ -79,7 +85,7 @@ export function SettingsTab({ onBackToContent }: SettingsTabProps) {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(draft),
+        body: JSON.stringify({ ...draft, show_variants: false }),
       });
       if (!r.ok) throw new Error('save');
       await reload({ silent: true });
@@ -92,34 +98,6 @@ export function SettingsTab({ onBackToContent }: SettingsTabProps) {
       setSaving(false);
     }
   }
-
-  const footerActions = (
-    <div className="flex flex-wrap items-center justify-end gap-2">
-      <button
-        type="button"
-        onClick={onBackToContent}
-        className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-      >
-        <MoveLeft className="size-4" aria-hidden />
-        Quay lại
-      </button>
-      <button
-        type="button"
-        onClick={() => void save()}
-        disabled={saveDisabled}
-        className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#1d9e75] px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        {saving ? (
-          <>
-            <Loader2 className="size-4 animate-spin" aria-hidden />
-            Đang lưu…
-          </>
-        ) : (
-          'Lưu thiết lập'
-        )}
-      </button>
-    </div>
-  );
 
   if (loading || !draft) {
     return <div className="p-6 text-sm text-slate-500">Đang tải…</div>;
@@ -148,26 +126,53 @@ export function SettingsTab({ onBackToContent }: SettingsTabProps) {
     <div className="flex h-full flex-col">
       <Toast message={toastMessage} onDismiss={dismissToast} variant={toastVariant} />
 
-      <div className="flex border-b border-slate-200 bg-white px-4">
-        {(
-          [
-            { key: 'general', label: 'Thiết lập chung' },
-            { key: 'html-css', label: 'HTML / CSS' },
-          ] as { key: SubTab; label: string }[]
-        ).map((t) => (
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-4">
+        <div className="flex min-w-0 flex-1 items-center">
+          {(
+            [
+              { key: 'general', label: 'Thiết lập chung' },
+              { key: 'html-css', label: 'HTML / CSS' },
+            ] as { key: SubTab; label: string }[]
+          ).map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              onClick={() => setSubTab(t.key)}
+              className={`border-b-2 -mb-px shrink-0 px-4 py-3 text-sm font-semibold transition-colors ${
+                subTab === t.key
+                  ? 'border-[#1d9e75] text-[#1d9e75]'
+                  : 'border-transparent text-slate-500 hover:text-slate-700'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2 py-2">
           <button
-            key={t.key}
             type="button"
-            onClick={() => setSubTab(t.key)}
-            className={`border-b-2 -mb-px px-4 py-3 text-sm font-semibold transition-colors ${
-              subTab === t.key
-                ? 'border-[#1d9e75] text-[#1d9e75]'
-                : 'border-transparent text-slate-500 hover:text-slate-700'
-            }`}
+            onClick={onBackToContent}
+            className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
           >
-            {t.label}
+            <MoveLeft className="size-4" aria-hidden />
+            Quay lại
           </button>
-        ))}
+          <button
+            type="button"
+            onClick={() => void save()}
+            disabled={saveDisabled}
+            className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#1d9e75] px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {saving ? (
+              <>
+                <Loader2 className="size-4 animate-spin" aria-hidden />
+                Đang lưu…
+              </>
+            ) : (
+              'Lưu thiết lập'
+            )}
+          </button>
+        </div>
       </div>
 
       <div className="flex-1 overflow-y-auto p-6">
@@ -176,7 +181,7 @@ export function SettingsTab({ onBackToContent }: SettingsTabProps) {
             <div className="overflow-hidden rounded-xl border border-slate-200 bg-white divide-y divide-slate-100">
               <SettingsAccordionItem
                 id="settings-acc-color"
-                title="Màu chủ đạo"
+                title="Màu chủ đạo Loop Item"
                 description="Nút, viền brand, giá, quickview trên storefront"
                 expanded={generalAccordion === 'color'}
                 onToggle={() =>
@@ -192,8 +197,8 @@ export function SettingsTab({ onBackToContent }: SettingsTabProps) {
 
               <SettingsAccordionItem
                 id="settings-acc-display"
-                title="Hiển thị"
-                description="Giá và quickview"
+                title="Thiết lập Loop Item"
+                description="Giá, thumbnail và quickview"
                 expanded={generalAccordion === 'display'}
                 onToggle={() =>
                   setGeneralAccordion((p) => (p === 'display' ? null : 'display'))
@@ -210,6 +215,32 @@ export function SettingsTab({ onBackToContent }: SettingsTabProps) {
                     checked={draft.enable_quick_view}
                     onChange={(v) => patch('enable_quick_view', v)}
                   />
+                  <div className="space-y-1.5">
+                    <Checkbox
+                      label="Hiển thị thumbnail hình ảnh"
+                      checked={draft.show_product_thumbs}
+                      onChange={(v) => patch('show_product_thumbs', v)}
+                    />
+                    {draft.show_product_thumbs && (
+                      <label className="flex flex-wrap items-center gap-3 pl-7 text-sm text-slate-700">
+                        <span className="shrink-0">Số thumbnail</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={8}
+                          value={draft.product_thumb_count}
+                          onChange={(e) =>
+                            patch(
+                              'product_thumb_count',
+                              Math.min(8, Math.max(1, Number(e.target.value) || 4)),
+                            )
+                          }
+                          className="focus:border-[#1d9e75] focus:outline-none w-20 rounded-lg border border-slate-200 px-3 py-1.5 text-sm outline-none"
+                        />
+                        <span className="text-xs text-slate-500">Mặc định 4 — lấy từ gallery sản phẩm</span>
+                      </label>
+                    )}
+                  </div>
                 </div>
               </SettingsAccordionItem>
 
@@ -228,6 +259,20 @@ export function SettingsTab({ onBackToContent }: SettingsTabProps) {
                     checked={draft.enable_add_to_cart}
                     onChange={(v) => patch('enable_add_to_cart', v)}
                   />
+                  {draft.enable_add_to_cart && (
+                    <div className="ml-6 space-y-3 border-l-2 border-slate-200 pl-4">
+                      <Checkbox
+                        label="Hiển thị box chọn số lượng"
+                        checked={draft.show_quantity}
+                        onChange={(v) => patch('show_quantity', v)}
+                      />
+                      {!draft.show_quantity && (
+                        <p className="text-xs leading-relaxed text-slate-500">
+                          Tắt — mỗi lần thêm giỏ mặc định số lượng = 1
+                        </p>
+                      )}
+                    </div>
+                  )}
                   {!draft.enable_add_to_cart && (
                     <div className="ml-6 space-y-3 border-l-2 border-slate-200 pl-4">
                       <Checkbox
@@ -265,12 +310,37 @@ export function SettingsTab({ onBackToContent }: SettingsTabProps) {
               </SettingsAccordionItem>
             </div>
 
-            {footerActions}
           </div>
         )}
 
         {subTab === 'html-css' && (
           <div className="mx-auto space-y-6">
+            <section className="rounded-xl border border-slate-200 bg-white p-4">
+              <label className="block text-sm text-slate-700">
+                <span className="font-semibold text-slate-900">Selector badge giỏ (theme)</span>
+                <input
+                  type="text"
+                  value={draft.theme_cart_count_selector}
+                  onChange={(e) => patch('theme_cart_count_selector', e.target.value)}
+                  placeholder=".header-cart-count hoặc .cart-count, #CartCount"
+                  className="focus:border-[#1d9e75] focus:outline-none mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 font-mono text-sm outline-none"
+                />
+                <span className="mt-1 block text-xs text-slate-500">
+                  Sau khi khách thêm giỏ từ widget, app sẽ cập nhật đúng ô số trên theme. Để trống nếu theme tự đổi số hoặc không có badge.
+                </span>
+              </label>
+              <div className="mt-3 overflow-hidden rounded-lg border border-slate-200">
+                <SettingsAccordionItem
+                  id="cart-badge-guide"
+                  title="Hướng dẫn cách lấy className badge"
+                  description="Mở cửa hàng → chuột phải số giỏ → copy tên class"
+                  expanded={cartBadgeGuideOpen}
+                  onToggle={() => setCartBadgeGuideOpen((v) => !v)}
+                >
+                  <CartBadgeSelectorGuide />
+                </SettingsAccordionItem>
+              </div>
+            </section>
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:items-stretch">
               <section className="flex flex-col space-y-3 rounded-xl border border-slate-200 bg-white p-4">
                 <h2 className="text-sm font-bold text-slate-900">Font chữ</h2>
@@ -279,7 +349,18 @@ export function SettingsTab({ onBackToContent }: SettingsTabProps) {
                   <input
                     type="text"
                     value={draft.font_import_url}
-                    onChange={(e) => patch('font_import_url', e.target.value)}
+                    onChange={(e) => {
+                      const url = e.target.value;
+                      setDraft((d) => {
+                        if (!d) return d;
+                        const next = { ...d, font_import_url: url };
+                        if (!d.font_family.trim()) {
+                          const derived = deriveFontFamilyFromImportUrl(url);
+                          if (derived) next.font_family = derived;
+                        }
+                        return next;
+                      });
+                    }}
                     placeholder="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro&display=swap"
                     className="focus:border-[#1d9e75] focus:outline-none outline-none mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 font-mono text-sm"
                   />
@@ -323,10 +404,57 @@ export function SettingsTab({ onBackToContent }: SettingsTabProps) {
               </section>
             </div>
 
-            {footerActions}
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+function CartBadgeSelectorGuide() {
+  return (
+    <div className="space-y-3 text-sm text-slate-700">
+      <p>
+        Bạn chỉ cần làm <strong className="font-semibold text-slate-900">một lần</strong> cho mỗi theme cửa
+        hàng. Làm trên <strong className="font-semibold text-slate-900">trang bán hàng</strong> (website khách
+        xem), không phải trang admin Haravan.
+      </p>
+      <ol className="list-decimal space-y-2.5 pl-5">
+        <li>
+          Mở website cửa hàng trên máy tính (Chrome hoặc Cốc Cốc đều được).
+        </li>
+        <li>
+          Tìm <strong className="font-semibold text-slate-900">icon giỏ hàng</strong> ở góc trên — thường có
+          số nhỏ bên cạnh (0, 1, 2…).
+        </li>
+        <li>
+          <strong className="font-semibold text-slate-900">Chuột phải</strong> đúng vào số đó hoặc icon giỏ →
+          chọn <strong className="font-semibold text-slate-900">Kiểm tra</strong> (tiếng Anh: Inspect).
+        </li>
+        <li>
+          Cửa sổ màu tối hiện bên dưới hoặc bên phải. Dòng được tô sáng là phần tử bạn vừa bấm — tìm đoạn{' '}
+          <code className="rounded bg-white px-1 py-0.5 font-mono text-xs text-slate-800">class=&quot;...&quot;</code>.
+        </li>
+        <li>
+          Copy <strong className="font-semibold text-slate-900">một tên class</strong> trong dấu ngoặc kép.
+          Ví dụ trong{' '}
+          <code className="rounded bg-white px-1 py-0.5 font-mono text-xs">class=&quot;header-cart-count&quot;</code>{' '}
+          thì copy <code className="rounded bg-white px-1 py-0.5 font-mono text-xs">header-cart-count</code>.
+        </li>
+        <li>
+          Dán vào ô phía trên, thêm <strong className="font-semibold text-slate-900">dấu chấm</strong> ở đầu:{' '}
+          <code className="rounded bg-white px-1 py-0.5 font-mono text-xs">.header-cart-count</code> rồi bấm{' '}
+          <strong className="font-semibold text-slate-900">Lưu thiết lập</strong>.
+        </li>
+        <li>
+          Thử thêm sản phẩm từ widget — số trên giỏ theme phải tăng. Nếu không đổi, thử chọn dòng HTML cha
+          gần icon giỏ hơn và lấy class khác.
+        </li>
+      </ol>
+      <p className="text-xs text-slate-500">
+        Không thấy số trên giỏ? Chuột phải vào icon giỏ rồi làm lại. Có nhiều class thì chỉ cần một cái
+        đúng; nếu vẫn không được, hỏi người chỉnh theme gửi giúp tên class badge giỏ hàng.
+      </p>
     </div>
   );
 }

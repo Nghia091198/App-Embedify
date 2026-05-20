@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import { logger } from '../../lib/logger.js';
-import { consumeOAuthState, upsertHaravanSession } from '../../db/sessionStore.js';
+import { consumeOAuthState, restoreWidgetDataIfDeleted, upsertHaravanSession } from '../../db/sessionStore.js';
 import { SESSION_COOKIE } from '../authMiddleware.js';
 import { parseOAuthFormBody } from '../shared/parseHaravanOAuthFormPost.js';
 import { subscribeWebhook } from '../webhook/subscribeApi.js';
@@ -51,11 +51,17 @@ export async function callbackHandler(req: Request, res: Response): Promise<void
   const body = parseOAuthFormBody(req.body);
 
   if (body.error) {
+    logger.warn('oauth callback: haravan error', { error: body.error });
     res.redirect(`${appOrigin}?auth_error=${encodeURIComponent(body.error)}`);
     return;
   }
 
   if (!body.code) {
+    logger.warn('oauth callback: missing_params', {
+      has_state: Boolean(body.state),
+      has_id_token: Boolean(body.id_token),
+      body_keys: Object.keys(body as object).join(','),
+    });
     res.redirect(`${appOrigin}?auth_error=missing_params`);
     return;
   }
@@ -66,6 +72,7 @@ export async function callbackHandler(req: Request, res: Response): Promise<void
   if (body.state) {
     nonce = await consumeOAuthState(body.state);
     if (!nonce) {
+      logger.warn('oauth callback: invalid_state', { state_len: body.state?.length });
       res.redirect(`${appOrigin}?auth_error=invalid_state`);
       return;
     }
@@ -76,12 +83,17 @@ export async function callbackHandler(req: Request, res: Response): Promise<void
 
   // Nếu có id_token trong form post thì verify nonce ngay
   if (nonce && id1 && String(id1.nonce ?? '') !== nonce) {
+    logger.warn('oauth callback: nonce_mismatch', {
+      expected_len: nonce.length,
+      got_nonce: `${String(id1.nonce ?? 'none').slice(0, 8)}...`,
+    });
     res.redirect(`${appOrigin}?auth_error=nonce_mismatch`);
     return;
   }
 
   const tokens = await exchangeCode(body.code);
   if (!tokens) {
+    logger.error('oauth callback: token_exchange_failed', {});
     res.redirect(`${appOrigin}?auth_error=token_exchange_failed`);
     return;
   }
@@ -91,10 +103,14 @@ export async function callbackHandler(req: Request, res: Response): Promise<void
 
   // Nếu chỉ có id_token từ token exchange thì verify nonce ở đây
   if (nonce && !id1 && id2 && String(id2.nonce ?? '') !== nonce) {
+    logger.warn('oauth callback: nonce_mismatch', {
+      expected_len: nonce.length,
+      got_nonce: `${String(id2.nonce ?? 'none').slice(0, 8)}...`,
+    });
     res.redirect(`${appOrigin}?auth_error=nonce_mismatch`);
     return;
   }
-
+  
   const claims = id2 ?? id1;
   if (!claims) {
     console.error('[callback] no id_token from either form post or token exchange');
@@ -129,6 +145,13 @@ export async function callbackHandler(req: Request, res: Response): Promise<void
       scope: tokens.scope,
       shop_info: { orgid, orgname, shop_domain: shopDomain },
     });
+
+    if (orgid) {
+      void restoreWidgetDataIfDeleted(orgid).catch((err) => {
+        console.warn('[callback] restore widget data failed:', err);
+      });
+    }
+
     const secure = process.env.NODE_ENV === 'production';
     res.cookie(SESSION_COOKIE, sessionId, {
       httpOnly: true,
@@ -137,7 +160,13 @@ export async function callbackHandler(req: Request, res: Response): Promise<void
       path: '/',
       maxAge: 60 * 60 * 24 * 30,
     });
-    subscribeWebhook(tokens.access_token).catch(() => {});
+    void subscribeWebhook(tokens.access_token).then((ok) => {
+      if (!ok) {
+        console.warn(
+          '[callback] webhook subscribe failed — kiểm tra Partners: Callback URL /hook, Verify Token, bật event app/uninstalled, scope wh_api',
+        );
+      }
+    });
 
     logger.info('oauth success', {
       org_id: orgid,
@@ -171,6 +200,7 @@ export async function callbackHandler(req: Request, res: Response): Promise<void
 
     res.redirect(appOrigin);
   } catch (err) {
+    logger.error('oauth callback: session_save_failed', { org_id: orgid, err: String(err) });
     console.error('[callback] session save failed', err);
     res.redirect(`${appOrigin}?auth_error=session_save_failed`);
   }

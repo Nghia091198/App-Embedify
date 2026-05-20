@@ -1,4 +1,10 @@
+import {
+  ensureHaravanDescriptionPassesStripHtml,
+  stripDescCheckMarkup,
+} from './haravanProductDescription.js';
+import { dedupeHaravanIframeWidgetSections } from './haravanIframeWidgetDedupe.js';
 import { renderBlockHtml } from './blockRenderer.js';
+import { buildHaravanWidgetPlaceholderMarkup } from './haravanWidgetPlaceholder.js';
 import type { WidgetBlockRow, WidgetContentType, WidgetPublicRenderFlags } from '../types/widget.js';
 
 /** HTML tĩnh (markup card/grid/slider) — Haravan lưu trong body. */
@@ -8,14 +14,6 @@ export const WG_WIDGET_END = '<!--/wg:widget-blocks-->';
 /** Iframe tới app: load CSS/JS (Swiper) + render block qua API — chạy độc lập với theme. */
 export const WG_IFRAME_START = '<!--wg:iframe-widget-->';
 export const WG_IFRAME_END = '<!--/wg:iframe-widget-->';
-
-function escapeHtmlAttr(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-    .replace(/</g, '&lt;');
-}
 
 function stripByMarkers(html: string, start: string, end: string): string {
   const re = new RegExp(
@@ -64,7 +62,7 @@ export function stripIframeWidgetSection(html: string): string {
    * Strip cả 3 format:
    *   1. Old: `<!--wg:iframe-widget-->...<!--/wg:iframe-widget-->`
    *   2. Bug-format (suffix ngoài comment): `<!--wg:iframe-widget-->:N...<!--/wg:iframe-widget-->:N`
-   *   3. New: `<!--wg:iframe-widget:N-->...<!--/wg:iframe-widget:N-->`
+   *   3. New: `<!--wg:iframe-widget:N-->...<!--/wg:iframe-widget:N-->` (có thể có dòng `<!--wg:embed:v1:…-->`)
    */
   let out = html ?? '';
   // Format 3 (new)
@@ -74,11 +72,70 @@ export function stripIframeWidgetSection(html: string): string {
   return out.trimEnd();
 }
 
-/** Xóa cả hai vùng do lần push trước (tĩnh + iframe). */
+/** Body Haravan còn placeholder / comment / block tĩnh do Embedify (DB có thể đã trống). */
+export function hasHaravanWidgetMarkupInHtml(html: string): boolean {
+  const s = html ?? '';
+  if (!s.trim()) return false;
+  return (
+    /<!--wg:iframe-widget/i.test(s) ||
+    /<!--wg:widget-blocks-->/i.test(s) ||
+    /<!--wg:embed:v1:/i.test(s) ||
+    /wg-block-placeholder/i.test(s) ||
+    /wg-widget-embed/i.test(s) ||
+    /class="wg-block wg-block--(?:grid|slider)/i.test(s) ||
+    /<!--wg:desc-check-->/i.test(s)
+  );
+}
+
+/** Xóa cả hai vùng do lần push trước (tĩnh + iframe) + anchor strip_html. */
 export function stripAllHaravanWidgetSections(html: string): string {
   let out = stripWidgetBlocksSection(html ?? '');
   out = stripIframeWidgetSection(out);
+  out = stripDescCheckMarkup(out);
   return out;
+}
+
+/**
+ * Gỡ HTML block tĩnh (`.wg-block--grid|slider`) còn sót khi đã chuyển sang iframe placeholder.
+ * Tránh storefront dup: Liquid in HTML tĩnh + snippet thay iframe.
+ */
+/** @param force — khi merge iframe: gỡ `.wg-block` tĩnh dù marker iframe đã bị strip trước đó. */
+export function stripInlineStaticWgBlocks(html: string, force = false): string {
+  if (!force && !/<!--wg:iframe-widget/i.test(html)) return html;
+  let out = html ?? '';
+  let pos = 0;
+  const ranges: Array<{ start: number; end: number }> = [];
+  while (pos < out.length) {
+    const rel = out.slice(pos).search(/<div class="wg-block wg-block--(?:grid|slider)"/i);
+    if (rel === -1) break;
+    const start = pos + rel;
+    const tagEnd = out.indexOf('>', start);
+    if (tagEnd === -1) break;
+    let depth = 1;
+    let i = tagEnd + 1;
+    while (i < out.length && depth > 0) {
+      const nextOpen = out.indexOf('<div', i);
+      const nextClose = out.indexOf('</div>', i);
+      if (nextClose === -1) break;
+      if (nextOpen !== -1 && nextOpen < nextClose) {
+        depth++;
+        i = nextOpen + 4;
+      } else {
+        depth--;
+        i = nextClose + 6;
+      }
+    }
+    if (depth === 0) {
+      ranges.push({ start, end: i });
+      pos = i;
+    } else {
+      pos = start + 1;
+    }
+  }
+  for (let r = ranges.length - 1; r >= 0; r--) {
+    out = out.slice(0, ranges[r].start) + out.slice(ranges[r].end);
+  }
+  return out.replace(/\n{3,}/g, '\n\n').trim();
 }
 
 function buildInlineWidgetHtml(blocks: WidgetBlockRow[], flags: WidgetPublicRenderFlags): string {
@@ -97,6 +154,10 @@ function buildInlineWidgetHtml(blocks: WidgetBlockRow[], flags: WidgetPublicRend
       enable_add_to_cart: flags.enable_add_to_cart,
       enable_quick_view: flags.enable_quick_view,
       show_price: flags.show_price,
+      show_variants: flags.show_variants,
+      show_quantity: flags.show_quantity,
+      show_product_thumbs: flags.show_product_thumbs,
+      product_thumb_count: flags.product_thumb_count,
       enable_contact: flags.enable_contact,
       contact_label: flags.contact_label,
       contact_url: flags.contact_url,
@@ -104,42 +165,6 @@ function buildInlineWidgetHtml(blocks: WidgetBlockRow[], flags: WidgetPublicRend
     }),
   );
   return `${WG_WIDGET_START}\n${parts.join('\n')}\n${WG_WIDGET_END}`;
-}
-
-/**
- * Iframe thật trong body — storefront load widget ngay, không phụ thuộc snippet.
- * Wrapper: `contenteditable="false"` + TinyMCE `mceNonEditable` / `data-mce-contenteditable` để admin Haravan hạn chế sửa nhầm.
- */
-function buildIframeEmbedMarkup(
-  appOrigin: string,
-  orgId: string,
-  contentType: WidgetContentType,
-  contentId: string,
-  blockIndex: number,
-): string {
-  const baseUrl = appOrigin.trim().replace(/\/$/, '');
-  if (!baseUrl) return '';
-  const params = new URLSearchParams({
-    app: baseUrl,
-    ct: contentType,
-    cid: contentId,
-    org: orgId,
-    bi: String(blockIndex),
-  });
-  const src = `${baseUrl}/widget-frame.html?${params.toString()}`;
-  const iframeHtml =
-    `<div class="wg-haravan-widget-frame mceNonEditable" contenteditable="false" data-mce-contenteditable="false" data-wg-embed="iframe" data-block-index="${blockIndex}">` +
-    `<iframe class="wg-haravan-widget-iframe" src="${escapeHtmlAttr(src)}" title="Widget block sản phẩm" loading="lazy" scrolling="no" ` +
-    `referrerpolicy="strict-origin-when-cross-origin" ` +
-    `style="width:100%;max-width:100%;border:0;display:block;min-height:200px;overflow:hidden;transition:height 0.2s ease"></iframe>` +
-    `</div>`;
-  /**
-   * Marker đặt block_index TRONG comment (`<!--wg:iframe-widget:N-->`) — nếu để ngoài (`-->:N`)
-   * thì `:N` thành text hiển thị trên storefront (HTML comment đã đóng).
-   */
-  const startTag = `<!--wg:iframe-widget:${blockIndex}-->`;
-  const endTag = `<!--/wg:iframe-widget:${blockIndex}-->`;
-  return `${startTag}\n${iframeHtml}\n${endTag}`;
 }
 
 /**
@@ -171,8 +196,7 @@ function insertAtPosition(html: string, position: string, content: string): stri
 
 /**
  * Body Haravan sau khi lưu:
- * - Có `appOrigin` (HTTPS production): **mỗi block = 1 iframe** chèn vào đúng vị trí (`start` / `after_p_N` / `end`).
- *   Iframe nhận param `bi=N` → `getPublicBlocks` chỉ trả 1 block tương ứng. Storefront hiển thị trực tiếp trong iframe (không dùng placeholder + hydrate).
+ * - Có `appOrigin`: **mỗi block = 1** placeholder (`<!--wg:embed:v1:…-->` + `<div class="wg-block-placeholder">`); snippet thay bằng `widget-frame.html`.
  * - Không có origin: HTML tĩnh `wg:widget-blocks` ở cuối body (fallback).
  */
 export function mergeHaravanBodyWithStaticBlocksAndWidgetFrame(
@@ -184,16 +208,23 @@ export function mergeHaravanBodyWithStaticBlocksAndWidgetFrame(
     orgId: string;
     contentType: WidgetContentType;
     contentId: string;
+    /** Article: Haravan blog id — iframe + API metafield cần khớp blog. */
+    blogId?: string;
   },
 ): string {
-  const base = stripAllHaravanWidgetSections(bodyHtml ?? '');
-  if (blocks.length === 0) return base;
-
+  let base = dedupeHaravanIframeWidgetSections(bodyHtml ?? '');
   if (!opts.appOrigin) {
+    base = stripAllHaravanWidgetSections(base);
+    if (blocks.length === 0) return base;
     const staticPart = buildInlineWidgetHtml(blocks, opts.flags);
     const trimmed = base.trim();
-    return trimmed ? `${trimmed}\n${staticPart}` : staticPart;
+    const merged = trimmed ? `${trimmed}\n${staticPart}` : staticPart;
+    return ensureHaravanDescriptionPassesStripHtml(merged, true);
   }
+
+  base = stripInlineStaticWgBlocks(base, true);
+  base = stripAllHaravanWidgetSections(base);
+  if (blocks.length === 0) return base;
 
   /**
    * Thứ tự process để DOM cuối cùng đúng `block_index` ascending TRONG TỪNG vị trí:
@@ -201,7 +232,7 @@ export function mergeHaravanBodyWithStaticBlocksAndWidgetFrame(
    *   - `after_p_N` (insert sau `</p>`): iterate **descending** bi (cùng N) — mỗi insert chèn giữa `</p>` và phần đã insert trước → desc insert ⇒ asc DOM. Process N lớn trước (giảm shift index).
    *   - `start` (prepend): iterate descending bi — desc prepend ⇒ asc DOM.
    *
-   * Iframe markup không chứa `</p>` nên không lệch index `after_p_N` sau insert. Process end → after_p → start.
+   * Placeholder markup không chứa `</p>` nên không lệch index `after_p_N` sau insert. Process end → after_p → start.
    */
   const ordered = blocks.slice().sort((a, b) => {
     const ra = positionRank(a.position);
@@ -219,18 +250,20 @@ export function mergeHaravanBodyWithStaticBlocksAndWidgetFrame(
 
   let result = base.trim();
   ordered.forEach((block) => {
-    const iframe = buildIframeEmbedMarkup(
+    const placeholder = buildHaravanWidgetPlaceholderMarkup(
       opts.appOrigin,
       opts.orgId,
       opts.contentType,
       opts.contentId,
       block.block_index,
+      block.title,
+      opts.blogId,
     );
-    if (!iframe) return;
-    result = insertAtPosition(result, block.position, iframe);
+    if (!placeholder) return;
+    result = insertAtPosition(result, block.position, placeholder);
   });
 
-  return result;
+  return ensureHaravanDescriptionPassesStripHtml(result, true);
 }
 
 /** Chỉ HTML tĩnh (preview / fallback). */
@@ -239,10 +272,10 @@ export function mergeBodyHtmlWithWidgetBlocks(
   blocks: WidgetBlockRow[],
   flags: WidgetPublicRenderFlags,
 ): string {
-  const base = stripWidgetBlocksSection(bodyHtml ?? '');
+  const base = stripAllHaravanWidgetSections(bodyHtml ?? '');
   if (blocks.length === 0) return base;
   const injected = buildInlineWidgetHtml(blocks, flags);
   const trimmed = base.trim();
-  if (!trimmed) return injected;
-  return `${trimmed}\n${injected}`;
+  const merged = trimmed ? `${trimmed}\n${injected}` : injected;
+  return ensureHaravanDescriptionPassesStripHtml(merged, true);
 }

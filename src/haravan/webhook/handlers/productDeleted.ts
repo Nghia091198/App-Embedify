@@ -1,81 +1,55 @@
 import type { Request } from 'express';
 import { logger } from '../../../lib/logger.js';
 import { getSupabaseAdmin } from '../../../db/client.js';
-import type { ProductSnapshot } from '../../../types/widget.js';
-
-function parseOrgId(body: unknown): string | null {
-  if (!body || typeof body !== 'object') return null;
-  const b = body as Record<string, unknown>;
-  const v = b.org_id ?? b.orgid ?? b.organization_id;
-  if (typeof v === 'string' && v.trim()) return v.trim();
-  if (typeof v === 'number') return String(v);
-  return null;
-}
-
-function parseProductId(body: unknown): string | null {
-  if (!body || typeof body !== 'object') return null;
-  const b = body as Record<string, unknown>;
-  const nested = b.product;
-  let v: unknown = b.id;
-  if ((v === undefined || v === null) && nested && typeof nested === 'object') {
-    v = (nested as Record<string, unknown>).id;
-  }
-  if (typeof v === 'string' && v.trim()) return v.trim();
-  if (typeof v === 'number') return String(v);
-  return null;
-}
-
-function parseCache(raw: unknown): ProductSnapshot[] {
-  if (Array.isArray(raw)) return raw as ProductSnapshot[];
-  if (typeof raw === 'string') {
-    try {
-      const p = JSON.parse(raw) as unknown;
-      return Array.isArray(p) ? (p as ProductSnapshot[]) : [];
-    } catch {
-      return [];
-    }
-  }
-  return [];
-}
-
-function parseProductIds(raw: unknown): string[] {
-  if (!Array.isArray(raw)) return [];
-  return raw.map((x) => String(x)).filter(Boolean);
-}
+import {
+  blockRowsContainingProduct,
+  parseBlockProductIds,
+  parseProductsCache,
+  parseWebhookProductIdFromBody,
+  removeProductFromBlockData,
+} from '../parseWebhookProduct.js';
+import { parseWebhookOrgIdFromRequest } from '../parseWebhookOrgId.js';
 
 /**
  * Khi merchant xóa sản phẩm: bỏ product_id khỏi block; block rỗng thì xóa block.
  */
 export async function handleProductDeleted(req: Request): Promise<void> {
   const body = req.body as unknown;
-  const productId = parseProductId(body);
-  const orgId = parseOrgId(body);
-  if (!productId || !orgId) return;
+  const productId = parseWebhookProductIdFromBody(body);
+  const orgId = parseWebhookOrgIdFromRequest(req);
+  if (!productId || !orgId) {
+    logger.warn('products/deleted: missing org_id or product id', {
+      org_id: orgId ?? undefined,
+      product_id: productId ?? undefined,
+    });
+    return;
+  }
 
   try {
     const admin = getSupabaseAdmin();
     const { data: rows, error: fetchErr } = await admin
       .from('widget_blocks')
       .select('id, product_ids, products_cache')
-      .eq('org_id', orgId);
+      .eq('org_id', orgId)
+      .is('deleted_at', null);
     if (fetchErr || !rows?.length) return;
 
-    const blocks = rows.filter((row) => {
-      const ids = parseProductIds((row as Record<string, unknown>).product_ids);
-      return ids.includes(String(productId));
-    });
+    const blocks = blockRowsContainingProduct(rows, productId);
     if (blocks.length === 0) return;
 
     const now = new Date().toISOString();
     for (const row of blocks) {
       const rec = row as Record<string, unknown>;
       const blockId = String(rec.id);
-      const ids = parseProductIds(rec.product_ids);
-      const newIds = ids.filter((id) => id !== String(productId));
-      const cache = parseCache(rec.products_cache);
-      const newCache = cache.filter((item) => String(item.id) !== String(productId));
+      const ids = parseBlockProductIds(rec.product_ids);
+      const cache = parseProductsCache(rec.products_cache);
+      const { product_ids: newIds, products_cache: newCache, isEmpty } = removeProductFromBlockData(
+        ids,
+        cache,
+        productId,
+      );
 
-      if (newIds.length === 0) {
+      if (isEmpty) {
         const { error: delErr } = await admin.from('widget_blocks').delete().eq('id', blockId);
         if (delErr) {
           logger.warn('product deleted block delete failed', { org_id: orgId, block_id: blockId });

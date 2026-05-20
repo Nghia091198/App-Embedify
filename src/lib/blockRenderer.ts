@@ -1,4 +1,5 @@
 import type { BlockDisplayType, ProductSnapshot } from '../types/widget.js';
+import { buildVariantSwatchesHtml } from './variantSwatchHtml.js';
 
 /** Escape cho nội dung trong attribute HTML wrap bằng nháy đôi `"..."`. */
 function escapeHtml(s: string): string {
@@ -31,6 +32,10 @@ export interface RenderBlockInput {
   enable_add_to_cart: boolean;
   enable_quick_view: boolean;
   show_price: boolean;
+  show_variants: boolean;
+  show_quantity: boolean;
+  show_product_thumbs: boolean;
+  product_thumb_count: number;
   enable_contact: boolean;
   contact_label: string;
   contact_url: string;
@@ -67,6 +72,10 @@ function productCard(
     | 'enable_add_to_cart'
     | 'enable_quick_view'
     | 'show_price'
+    | 'show_variants'
+    | 'show_quantity'
+    | 'show_product_thumbs'
+    | 'product_thumb_count'
     | 'enable_contact'
     | 'contact_label'
     | 'contact_url'
@@ -84,7 +93,9 @@ function productCard(
     ? `<img src="${escapeHtml(p.featured_image)}" alt="${escapeHtml(p.title)}" loading="lazy" />`
     : `<svg viewBox="0 0 260 230" xmlns="http://www.w3.org/2000/svg"><rect width="260" height="230" fill="#f0ede8"/><text x="130" y="120" text-anchor="middle" font-size="12" fill="#bbb" font-family="sans-serif">No image</text></svg>`;
 
-  const thumbImages = p.images.slice(0, 4);
+  const variantSwatchesHtml = opts.show_variants ? buildVariantSwatchesHtml(p) : '';
+  const thumbLimit = Math.min(8, Math.max(1, Math.round(Number(opts.product_thumb_count) || 4)));
+  const thumbImages = opts.show_product_thumbs ? p.images.slice(0, thumbLimit) : [];
   const thumbsHtml =
     thumbImages.length > 0
       ? `<div class="wg-product-thumbs">${thumbImages
@@ -125,13 +136,14 @@ function productCard(
   const defaultVariant = p.variants.find((v) => v.available) ?? p.variants[0];
   const defaultVariantId = defaultVariant?.id ?? '';
 
+  const cartBtnSolo = opts.enable_add_to_cart && !opts.show_quantity;
   const cartBtn = opts.enable_add_to_cart
-    ? `<button type="button" class="wg-btn-addcart"
+    ? `<button type="button" class="wg-btn-addcart${cartBtnSolo ? ' wg-btn-addcart--solo' : ''}"
           data-variant-id="${escapeHtml(defaultVariantId)}"
           data-product-title="${escapeHtml(p.title)}"
           data-qty="1">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
-          Thêm vào giỏ
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+          <span class="wg-btn-addcart-label">Thêm vào giỏ</span>
         </button>`
     : '';
 
@@ -156,14 +168,15 @@ function productCard(
       : '';
 
   const productHref = escapeHtml(storefrontProductHref(p, opts.product_link_base));
-  const imageMainHtml = `<a href="${productHref}" class="wg-product-link" tabindex="-1" aria-label="${escapeHtml(p.title)}"><div class="wg-product-image-wrap">${mainImg}</div></a>`;
+  const imageMainHtml = `<a href="${productHref}" class="wg-storefront-nav wg-product-link" target="_top" rel="noopener noreferrer" tabindex="-1" aria-label="${escapeHtml(p.title)}"><div class="wg-product-image-wrap">${mainImg}</div></a>`;
 
   const imageBlock = qvOverlayHtml
     ? `<div class="wg-product-image-outer wg-product-image-outer--qv">${imageMainHtml}${qvOverlayHtml}</div>`
     : imageMainHtml;
 
-  const qtyControl = opts.enable_add_to_cart
-    ? `<div class="wg-qty-wrap"><span class="wg-qty-number">1</span><div class="wg-qty-divider"></div><div class="wg-qty-btn-wrap"><button type="button" class="wg-qty-btn wg-qty-plus" aria-label="Tăng">
+  const qtyControl =
+    opts.enable_add_to_cart && opts.show_quantity
+      ? `<div class="wg-qty-wrap"><span class="wg-qty-number">1</span><div class="wg-qty-divider"></div><div class="wg-qty-btn-wrap"><button type="button" class="wg-qty-btn wg-qty-plus" aria-label="Tăng">
           <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-plus" viewBox="0 0 16 16">
   <path d="M8 4a.5.5 0 0 1 .5.5v3h3a.5.5 0 0 1 0 1h-3v3a.5.5 0 0 1-1 0v-3h-3a.5.5 0 0 1 0-1h3v-3A.5.5 0 0 1 8 4"/>
 </svg>
@@ -181,10 +194,11 @@ function productCard(
   return `<div class="wg-product-card" data-product-id="${escapeHtml(p.id)}" data-handle="${escapeHtml(p.handle)}">
     ${badge}
     ${imageBlock}
+    ${variantSwatchesHtml}
     ${thumbsHtml}
     <div class="wg-product-info">
       ${p.sku ? `<div class="wg-product-sku" style="display: none;">SKU: ${escapeHtml(p.sku)}</div>` : ''}
-      <a href="${productHref}" class="wg-product-name-link"><div class="wg-product-name">${escapeHtml(p.title)}</div></a>
+      <a href="${productHref}" class="wg-storefront-nav wg-product-name-link" target="_top" rel="noopener noreferrer"><div class="wg-product-name">${escapeHtml(p.title)}</div></a>
       ${priceHtml}
       ${actionsHtml}
     </div>
@@ -196,6 +210,10 @@ const cardOpts = (b: RenderBlockInput) =>
     enable_add_to_cart: b.enable_add_to_cart,
     enable_quick_view: b.enable_quick_view,
     show_price: b.show_price,
+    show_variants: b.show_variants,
+    show_quantity: b.show_quantity,
+    show_product_thumbs: b.show_product_thumbs,
+    product_thumb_count: b.product_thumb_count,
     enable_contact: b.enable_contact,
     contact_label: b.contact_label,
     contact_url: b.contact_url,
@@ -205,11 +223,21 @@ const cardOpts = (b: RenderBlockInput) =>
     | 'enable_add_to_cart'
     | 'enable_quick_view'
     | 'show_price'
+    | 'show_variants'
+    | 'show_quantity'
+    | 'show_product_thumbs'
+    | 'product_thumb_count'
     | 'enable_contact'
     | 'contact_label'
     | 'contact_url'
     | 'product_link_base'
   >;
+
+const SLIDER_NAV_PREV_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';
+const SLIDER_NAV_NEXT_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';
+const SLIDER_NAV_HTML = `<div class="swiper-button-prev" aria-label="Trước">${SLIDER_NAV_PREV_SVG}</div><div class="swiper-button-next" aria-label="Sau">${SLIDER_NAV_NEXT_SVG}</div><div class="swiper-pagination"></div>`;
 
 /** Slider cần prev/next + pagination khi số SP vượt slidesPerView ở desktop hoặc mobile. */
 export function sliderNeedsOverflowNav(productCount: number, desktopSlides: number, mobileSlides: number): boolean {
@@ -239,9 +267,7 @@ export function renderBlockHtml(block: RenderBlockInput): string {
     const d = block.slider_desktop_count;
     const m = block.slider_mobile_count;
     const overflow = sliderNeedsOverflowNav(block.products.length, d, m);
-    const navHtml = overflow
-      ? '<div class="swiper-button-prev" aria-label="Trước"></div><div class="swiper-button-next" aria-label="Sau"></div><div class="swiper-pagination"></div>'
-      : '';
+    const navHtml = overflow ? SLIDER_NAV_HTML : '';
     return `<div class="wg-block wg-block--slider">${titleHtml}<div class="swiper wg-slider" data-desktop="${d}" data-mobile="${m}" data-gap="${gapPx}" data-wg-overflow="${overflow ? '1' : '0'}"><div class="swiper-wrapper">${block.products
       .map((p) => `<div class="swiper-slide">${productCard(p, co)}</div>`)
       .join('')}</div>${navHtml}</div></div>`;

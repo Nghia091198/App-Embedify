@@ -3,6 +3,7 @@ import { AboutTab } from '@/components/AboutTab';
 import { SettingsTab } from '@/components/settings/SettingsTab';
 import { APP_INFO } from '@/lib/appVersion';
 import { MainPage } from '@/pages/MainPage';
+import { WIDGET_DEFAULTS } from '@/lib/widgetDefaults';
 
 type Tab = 'content' | 'settings' | 'about';
 
@@ -90,9 +91,9 @@ export function App() {
     <div className="flex min-h-screen flex-col bg-white">
       <header className="grid grid-cols-[1fr_auto_1fr] items-center border-b border-slate-200 px-4 py-3">
         <div className="flex items-center gap-3">
-          <span className="material-symbols-outlined text-[24px] text-[#1d9e75]">widgets</span>
+          <img src="/favicon.svg" alt="Embedify" className="h-10 w-10" />
           <div>
-            <h1 className="text-sm font-bold text-slate-900">Widget Block sản phẩm</h1>
+            <h1 className="text-sm font-bold text-slate-900">{WIDGET_DEFAULTS.APP_NAME}</h1>
             <p className="text-xs text-slate-500">{me.orgname ?? me.email ?? me.orgid}</p>
           </div>
         </div>

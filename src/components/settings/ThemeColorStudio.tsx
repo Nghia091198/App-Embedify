@@ -1,10 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-const PRIMARY_FALLBACK = '#e84040';
+const PRIMARY_FALLBACK = '#1d9e75';
 
 const PRESETS = [
-  ['#e53935', '#fb8c00', '#fdd835', '#8d6e63', '#9ccc65', '#2e7d32', '#5e35b1', '#3949ab'],
-  ['#1976d2', '#00acc1', '#aed581', '#000000', '#616161', '#bdbdbd', '#ffffff'],
+  '#e53935',
+  '#fb8c00',
+  '#fdd835',
+  '#8d6e63',
+  '#9ccc65',
+  '#2e7d32',
+  '#1d9e75',
+  '#5e35b1',
+  '#3949ab',
+  '#1976d2',
+  '#00acc1',
+  '#aed581',
+  '#000000',
+  '#616161',
+  '#bdbdbd',
+  '#ffffff',
 ] as const;
 
 function clamp(n: number, a: number, b: number): number {
@@ -119,6 +133,11 @@ interface ThemeColorStudioProps {
   embedded?: boolean;
 }
 
+const inputLabelClass =
+  'block text-[10px] font-semibold uppercase tracking-wide text-slate-500';
+const inputFieldClass =
+  'mt-0.5 w-full min-w-0 rounded-md border border-slate-200 px-1.5 py-1 font-mono text-xs text-slate-900 outline-none focus:border-[#1d9e75] focus:ring-1 focus:ring-[#1d9e75]/30';
+
 /** Chỉnh màu chủ đạo widget (nút, viền brand, quickview, giá). */
 export function ThemeColorStudio({ value, onChange, embedded }: ThemeColorStudioProps) {
   const [h, setH] = useState(0);
@@ -157,6 +176,7 @@ export function ThemeColorStudio({ value, onChange, embedded }: ThemeColorStudio
   }, [h]);
 
   const previewCss = useMemo(() => rgbaToCss({ ...hsvToRgb(h, s, v), a }), [h, s, v, a]);
+  const rgbCur = useMemo(() => parseColorToRgba(hexInput || effective), [hexInput, effective]);
 
   const commit = useCallback(
     (nextH: number, nextS: number, nextV: number, nextA: number) => {
@@ -282,15 +302,18 @@ export function ThemeColorStudio({ value, onChange, embedded }: ThemeColorStudio
     commit(hh, ss, vv, n);
   };
 
+  const thumbClass =
+    'pointer-events-none absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow ring-1 ring-black/20';
+
   return (
     <section
       className={
         embedded
-          ? 'space-y-4'
+          ? 'space-y-2.5'
           : 'overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm'
       }
     >
-      <div className={embedded ? 'space-y-4' : 'space-y-4 p-4 sm:p-5'}>
+      <div className={embedded ? 'space-y-2.5' : 'space-y-2.5 p-4'}>
         {!embedded ? (
           <div>
             <h3 className="text-sm font-bold text-slate-900">Màu chủ đạo</h3>
@@ -300,69 +323,49 @@ export function ThemeColorStudio({ value, onChange, embedded }: ThemeColorStudio
           </div>
         ) : null}
 
-        <div className="flex items-center gap-2">
-          <span
-            className="size-9 shrink-0 rounded-lg border border-slate-200 shadow-inner"
-            style={{ background: previewCss }}
-            aria-hidden
-          />
-          <input
-            type="text"
-            value={hexInput}
-            onChange={(e) => setHexInput(e.target.value)}
-            onBlur={() => void onHexBlur()}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-            }}
-            spellCheck={false}
-            className="min-w-0 flex-1 rounded-lg border border-slate-200 px-3 py-2 font-mono text-sm text-slate-900 outline-none focus:border-[#1d9e75] focus:ring-1 focus:ring-[#1d9e75]/30"
-            placeholder="#e84040 hoặc rgba()"
-          />
-        </div>
-
-        <div
-          ref={svRef}
-          role="presentation"
-          className="relative aspect-[4/3] max-h-[220px] w-full cursor-crosshair overflow-hidden rounded-xl border border-slate-200 shadow-inner sm:max-h-[260px]"
-          style={{
-            background: `
+        {/* Vùng chọn màu: SV + hue/alpha/preview */}
+        <div className="grid grid-cols-[1fr_3.25rem] gap-2">
+          <div
+            ref={svRef}
+            role="presentation"
+            className="relative h-28 cursor-crosshair overflow-hidden rounded-lg border border-slate-200 shadow-inner sm:h-32"
+            style={{
+              background: `
                 linear-gradient(to top, #000, transparent),
                 linear-gradient(to right, #fff, ${hueColor})
               `,
-          }}
-          onPointerDown={onSvPointerDown}
-          onPointerMove={onSvPointerMove}
-          onPointerUp={onSvPointerUp}
-          onPointerLeave={onSvPointerUp}
-        >
-          <div
-            className="pointer-events-none absolute size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow-md ring-1 ring-black/20"
-            style={{
-              left: `${s * 100}%`,
-              top: `${(1 - v) * 100}%`,
             }}
-          />
-        </div>
+            onPointerDown={onSvPointerDown}
+            onPointerMove={onSvPointerMove}
+            onPointerUp={onSvPointerUp}
+            onPointerLeave={onSvPointerUp}
+          >
+            <div
+              className="pointer-events-none absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow-md ring-1 ring-black/20"
+              style={{ left: `${s * 100}%`, top: `${(1 - v) * 100}%` }}
+            />
+          </div>
 
-        <div className="flex flex-wrap items-center gap-3 sm:flex-nowrap">
-          <div className="min-w-0 flex-1 space-y-2">
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <div
+              className="size-full min-h-[2.25rem] flex-1 rounded-lg border border-slate-200 shadow-inner"
+              style={{ background: previewCss }}
+              aria-hidden
+            />
             <div
               ref={hueRef}
               role="slider"
               aria-valuemin={0}
               aria-valuemax={360}
               aria-valuenow={Math.round(h * 360)}
-              className="relative h-3 w-full cursor-pointer rounded-full border border-slate-200 shadow-inner"
+              className="relative h-2 w-full shrink-0 cursor-pointer rounded-full border border-slate-200"
               style={{
                 background:
                   'linear-gradient(to right,#f00 0%,#ff0 17%,#0f0 33%,#0ff 50%,#00f 67%,#f0f 83%,#f00 100%)',
               }}
               onPointerDown={bindHueDrag}
             >
-              <div
-                className="pointer-events-none absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow ring-1 ring-black/25"
-                style={{ left: `${h * 100}%` }}
-              />
+              <div className={thumbClass} style={{ left: `${h * 100}%` }} />
             </div>
             <div
               ref={alphaRef}
@@ -370,53 +373,47 @@ export function ThemeColorStudio({ value, onChange, embedded }: ThemeColorStudio
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.round(a * 100)}
-              className="relative h-3 w-full cursor-pointer rounded-full border border-slate-200 shadow-inner"
+              className="relative h-2 w-full shrink-0 cursor-pointer rounded-full border border-slate-200"
               style={{
-                background: `linear-gradient(to right, transparent, ${hueColor}), repeating-conic-gradient(#ccc 0% 25%, #fff 0% 50%) 50% / 12px 12px`,
+                background: `linear-gradient(to right, transparent, ${hueColor}), repeating-conic-gradient(#ccc 0% 25%, #fff 0% 50%) 50% / 8px 8px`,
               }}
               onPointerDown={bindAlphaDrag}
             >
-              <div
-                className="pointer-events-none absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow ring-1 ring-black/25"
-                style={{ left: `${a * 100}%` }}
-              />
+              <div className={thumbClass} style={{ left: `${a * 100}%` }} />
             </div>
           </div>
-          <div
-            className="size-11 shrink-0 rounded-xl border border-slate-200 shadow-md sm:size-12"
-            style={{ background: previewCss }}
-            aria-hidden
-          />
         </div>
 
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <label className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+        {/* Hex + RGB + Alpha — một hàng */}
+        <div className="grid grid-cols-5 gap-1.5">
+          <label className={inputLabelClass}>
             Hex
             <input
               type="text"
               value={hexInput}
               onChange={(e) => setHexInput(e.target.value)}
               onBlur={() => void onHexBlur()}
-              className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 font-mono text-sm font-normal normal-case text-slate-900"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+              }}
+              spellCheck={false}
+              className={inputFieldClass}
             />
           </label>
-          {(['r', 'g', 'b'] as const).map((k) => {
-            const cur = parseColorToRgba(hexInput || effective);
-            return (
-              <label key={k} className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                {k.toUpperCase()}
-                <input
-                  type="number"
-                  min={0}
-                  max={255}
-                  value={cur[k]}
-                  onChange={(e) => onRgbChange(k, e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 font-mono text-sm font-normal normal-case text-slate-900"
-                />
-              </label>
-            );
-          })}
-          <label className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+          {(['r', 'g', 'b'] as const).map((k) => (
+            <label key={k} className={inputLabelClass}>
+              {k.toUpperCase()}
+              <input
+                type="number"
+                min={0}
+                max={255}
+                value={rgbCur[k]}
+                onChange={(e) => onRgbChange(k, e.target.value)}
+                className={inputFieldClass}
+              />
+            </label>
+          ))}
+          <label className={inputLabelClass}>
             A %
             <input
               type="number"
@@ -424,46 +421,42 @@ export function ThemeColorStudio({ value, onChange, embedded }: ThemeColorStudio
               max={100}
               value={Math.round(a * 100)}
               onChange={(e) => onAlphaPercent(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-200 px-2 py-1.5 font-mono text-sm font-normal normal-case text-slate-900"
+              className={inputFieldClass}
             />
           </label>
         </div>
 
-        <div className="space-y-2">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Màu có sẵn</p>
-          <div className="space-y-1.5">
-            {PRESETS.map((row, ri) => (
-              <div key={ri} className="flex flex-wrap gap-1.5">
-                {row.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    title={c}
-                    onClick={() => {
-                      onChange(c);
-                      syncFromString(c);
-                    }}
-                    className={`size-7 rounded-md border shadow-sm transition-transform hover:scale-105 ${
-                      c.toLowerCase() === '#ffffff' ? 'border-slate-300' : 'border-black/10'
-                    }`}
-                    style={{ background: c }}
-                  />
-                ))}
-              </div>
+        {/* Preset + reset */}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+          <span className="w-full text-[10px] font-semibold uppercase tracking-wide text-slate-500 sm:w-auto sm:shrink-0">
+            Màu có sẵn
+          </span>
+          <div className="flex min-w-0 flex-1 flex-wrap gap-1">
+            {PRESETS.map((c) => (
+              <button
+                key={c}
+                type="button"
+                title={c}
+                onClick={() => {
+                  onChange(c);
+                  syncFromString(c);
+                }}
+                className={`size-6 rounded-md border shadow-sm transition-transform hover:scale-105 ${
+                  c.toLowerCase() === '#ffffff' ? 'border-slate-300' : 'border-black/10'
+                } ${previewCss.toLowerCase() === c.toLowerCase() ? 'ring-2 ring-[#1d9e75] ring-offset-1' : ''}`}
+                style={{ background: c }}
+              />
             ))}
           </div>
-        </div>
-
-        <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-3">
           <button
             type="button"
             onClick={() => {
               onChange(PRIMARY_FALLBACK);
               syncFromString(PRIMARY_FALLBACK);
             }}
-            className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+            className="shrink-0 rounded-md border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
           >
-            Đặt lại mặc định (#e84040)
+            Mặc định
           </button>
         </div>
       </div>
