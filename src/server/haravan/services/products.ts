@@ -1,0 +1,174 @@
+import type {
+  AdminContentListItem,
+  AdminContentsResponse,
+  AdminProductsResponse,
+  ProductCustomCollectionItem,
+  ProductSnapshot,
+} from '../../../shared/types/widget.js';
+import { createOmniClient } from '../api/client.js';
+import type { HrvProduct } from '../types/index.js';
+import { toProductListItem, toProductSnapshot } from './productSnapshot.js';
+
+/** Field cần cho danh sách picker — giảm payload so với lấy cả sản phẩm. */
+const PRODUCT_LIST_FIELDS = 'id,title,handle,variants,images,image,published,published_at,available';
+/** Haravan thường trả ~50/trang; dùng 50 để phân biệt “trang đầy” với hết catalog khi tìm kiếm. */
+const SEARCH_BATCH_SIZE = 50;
+const SEARCH_MAX_API_PAGES = 200;
+const COLLECTION_PAGE_LIMIT = 250;
+const COLLECTION_MAX_PAGES = 40;
+const SNAPSHOT_RETRY_ATTEMPTS = 3;
+const SNAPSHOT_RETRY_BASE_DELAY_MS = 350;
+
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+async function fetchProductPage(
+  accessToken: string,
+  page: number,
+  limit: number,
+  collectionId?: string,
+): Promise<HrvProduct[]> {
+  const r = await createOmniClient(accessToken).products.list({
+    page,
+    limit,
+    fields: PRODUCT_LIST_FIELDS,
+    collection_id: collectionId,
+  });
+  return r.ok && r.data ? r.data : [];
+}
+
+function matchesSearch(p: HrvProduct, query: string): boolean {
+  const title = String(p.title ?? '').toLowerCase();
+  const handle = String(p.handle ?? '').toLowerCase();
+  if (title.includes(query) || handle.includes(query)) return true;
+  const variants = Array.isArray(p.variants) ? p.variants : [];
+  return variants.some((v) => v.sku != null && String(v.sku).toLowerCase().includes(query));
+}
+
+/**
+ * Danh sách sản phẩm cho picker.
+ * - Không tìm kiếm: lấy đúng 1 trang từ Haravan.
+ * - Có tìm kiếm: Haravan không có API search theo title/SKU → quét lần lượt các trang rồi lọc, phân trang ở server.
+ */
+export async function listProductsPage(
+  accessToken: string,
+  page: number,
+  limit: number,
+  q: string,
+  collectionId?: string,
+): Promise<AdminProductsResponse> {
+  const query = q.trim().toLowerCase();
+  const cid = collectionId?.trim() || undefined;
+
+  if (!query) {
+    const raw = await fetchProductPage(accessToken, page, limit, cid);
+    return { items: raw.map(toProductListItem), page, page_size: limit, has_more: raw.length >= limit };
+  }
+
+  const matches: AdminContentListItem[] = [];
+  for (let apiPage = 1; apiPage <= SEARCH_MAX_API_PAGES; apiPage += 1) {
+    const raw = await fetchProductPage(accessToken, apiPage, SEARCH_BATCH_SIZE, cid);
+    if (raw.length === 0) break;
+    for (const p of raw) if (matchesSearch(p, query)) matches.push(toProductListItem(p));
+    if (raw.length < SEARCH_BATCH_SIZE) break;
+  }
+  const start = (page - 1) * limit;
+  return {
+    items: matches.slice(start, start + limit),
+    page,
+    page_size: limit,
+    has_more: matches.length > start + limit,
+  };
+}
+
+/** Sản phẩm dưới dạng "nội dung" (tab Sản phẩm ở màn chọn nội dung). */
+export async function listProductsAsContent(
+  accessToken: string,
+  page: number,
+  limit: number,
+  q: string,
+  showHidden: boolean,
+): Promise<AdminContentsResponse> {
+  const result = await listProductsPage(accessToken, page, limit, q);
+  const visible = showHidden ? result.items : result.items.filter((p) => p.published !== false);
+  return {
+    items: visible.map((p) => ({
+      id: p.id,
+      title: p.title,
+      handle: p.handle,
+      sku: p.sku,
+      price: p.price,
+      available: p.available,
+      published: p.published,
+      thumbnail: p.thumbnail,
+    })),
+    page,
+    page_size: limit,
+    has_more: result.has_more,
+  };
+}
+
+/** Toàn bộ nhóm sản phẩm (custom collection) cho bộ lọc picker, sắp theo tên. */
+export async function listAllCustomCollectionsForPicker(accessToken: string): Promise<ProductCustomCollectionItem[]> {
+  const omni = createOmniClient(accessToken);
+  const out: ProductCustomCollectionItem[] = [];
+  for (let page = 1; page <= COLLECTION_MAX_PAGES; page += 1) {
+    const r = await omni.customCollections.list({
+      page,
+      limit: COLLECTION_PAGE_LIMIT,
+      published_status: 'any',
+      fields: 'id,title,handle',
+    });
+    const batch = r.ok && r.data ? r.data : [];
+    if (batch.length === 0) break;
+    for (const c of batch) {
+      out.push({ id: String(c.id ?? ''), title: String(c.title ?? ''), handle: String(c.handle ?? '') });
+    }
+    if (batch.length < COLLECTION_PAGE_LIMIT) break;
+  }
+  out.sort((a, b) => a.title.localeCompare(b.title, 'vi', { sensitivity: 'base' }));
+  return out.filter((c) => c.id.length > 0);
+}
+
+async function fetchProductsDetail(accessToken: string, ids: string[]): Promise<HrvProduct[]> {
+  const omni = createOmniClient(accessToken);
+  const out: HrvProduct[] = [];
+  for (const id of [...new Set(ids)].filter(Boolean)) {
+    const r = await omni.products.get(id);
+    if (r.ok && r.data) out.push(r.data);
+  }
+  return out;
+}
+
+export async function fetchProductsByIds(accessToken: string, ids: string[]): Promise<AdminContentListItem[]> {
+  return (await fetchProductsDetail(accessToken, ids)).map(toProductListItem);
+}
+
+export async function fetchProductSnapshotsByIds(accessToken: string, ids: string[]): Promise<ProductSnapshot[]> {
+  return (await fetchProductsDetail(accessToken, ids)).map(toProductSnapshot);
+}
+
+/** Như fetchProductSnapshotsByIds nhưng thử lại khi Haravan trả thiếu sản phẩm (race ngay sau khi lưu / rate limit nhẹ). */
+export async function fetchProductSnapshotsByIdsWithRetry(accessToken: string, ids: string[]): Promise<ProductSnapshot[]> {
+  const wanted = [...new Set(ids.map(String))].filter(Boolean);
+  if (wanted.length === 0) return [];
+  const found = new Map<string, ProductSnapshot>();
+  for (let attempt = 1; attempt <= SNAPSHOT_RETRY_ATTEMPTS; attempt += 1) {
+    for (const s of await fetchProductSnapshotsByIds(accessToken, wanted)) found.set(String(s.id), s);
+    if (found.size >= wanted.length) break;
+    if (attempt < SNAPSHOT_RETRY_ATTEMPTS) await wait(SNAPSHOT_RETRY_BASE_DELAY_MS * attempt);
+  }
+  return [...found.values()];
+}
+
+/** Chi tiết tối thiểu (id, title, handle, body_html) cho màn soạn block. */
+export async function getProductDetail(accessToken: string, productId: string) {
+  const r = await createOmniClient(accessToken).products.get(productId);
+  if (!r.ok || !r.data) return null;
+  const p = r.data;
+  return {
+    id: String(p.id),
+    title: String(p.title ?? ''),
+    handle: String(p.handle ?? ''),
+    body_html: String(p.body_html ?? ''),
+  };
+}

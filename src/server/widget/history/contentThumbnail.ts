@@ -1,6 +1,7 @@
 import { normalizeHaravanImageUrl } from '../../../shared/lib/haravanImageUrl.js';
 import { productSnapshotImageUrl } from './historyThumbnail.js';
-import { fetchProductSnapshotsByIds, pickHaravanListImage } from '../../haravan/services/haravanApi.js';
+import { fetchProductSnapshotsByIds } from '../../haravan/services/products.js';
+import { pickListImage } from '../../haravan/services/productSnapshot.js';
 import { createOmniClient } from '../../haravan/api/client.js';
 import type { WidgetContentType } from '../../../shared/types/widget.js';
 
@@ -26,7 +27,7 @@ export async function resolveContentRepresentativeThumbnail(
 
   if (contentType === 'article' || contentType === 'page') {
     const r = await createOmniClient(token).content.get(contentType, contentId, options?.blogId ?? undefined);
-    if (r.ok && r.data) return normalizeHaravanImageUrl(pickHaravanListImage(r.data));
+    if (r.ok && r.data) return normalizeHaravanImageUrl(pickListImage(r.data));
   }
 
   return null;

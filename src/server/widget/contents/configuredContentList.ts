@@ -3,7 +3,8 @@ import type {
   AdminConfiguredContentItem,
   WidgetContentType,
 } from '../../../shared/types/widget.js';
-import { fetchProductsByIds, getArticle, getPage } from '../../haravan/services/haravanApi.js';
+import { getArticle, getPage } from '../../haravan/services/contents.js';
+import { fetchProductsByIds } from '../../haravan/services/products.js';
 
 export type { AdminConfiguredContentItem };
 

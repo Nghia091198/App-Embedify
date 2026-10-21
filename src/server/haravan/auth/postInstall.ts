@@ -1,11 +1,6 @@
 import { restoreWidgetDataIfDeleted } from '../../db/sessionStore.js';
-import {
-  createScriptTag,
-  getHaravanOperatorEmail,
-  getShopContactEmail,
-  getShopDomain,
-  purgeWidgetScriptTags,
-} from '../services/haravanApi.js';
+import { createScriptTag, purgeWidgetScriptTags } from '../services/scriptTags.js';
+import { getHaravanOperatorEmail, getShopContactEmail, getShopDomain } from '../services/shop.js';
 import { logger } from '../../lib/logger.js';
 import { parseTrustedAppOrigin } from '../../config/appOrigin.js';
 import { mergeShopInfoEmail } from '../../../shared/lib/shopInfo.js';

@@ -32,22 +32,18 @@ import type { HaravanRequest } from '../haravan/types/index.js';
 import { parseContentType } from '../../shared/constants/contentType.js';
 import { renderBlockHtml } from '../../shared/lib/blockRenderer.js';
 import { resolveWidgetFontFamily } from '../../shared/lib/widgetFont.js';
+import { createOmniClient } from '../haravan/api/client.js';
+import { getArticle, getPage, listArticlesAggregated, listPagesContent } from '../haravan/services/contents.js';
 import {
-  createScriptTag,
   fetchProductSnapshotsByIdsWithRetry,
-  getHaravanOperatorEmail,
-  getArticle,
-  haravanJson,
-  getPage,
   getProductDetail,
   listAllCustomCollectionsForPicker,
-  pushWidgetBlocksToHaravanBody,
-  purgeWidgetScriptTags,
-  listArticlesAggregated,
-  listPagesContent,
   listProductsAsContent,
   listProductsPage,
-} from '../haravan/services/haravanApi.js';
+} from '../haravan/services/products.js';
+import { createScriptTag, purgeWidgetScriptTags } from '../haravan/services/scriptTags.js';
+import { getHaravanOperatorEmail } from '../haravan/services/shop.js';
+import { pushWidgetBlocksToHaravanBody } from '../haravan/services/widgetBody.js';
 import {
   blocksNeedProductHydration,
   collectMissingProductIds,
@@ -113,31 +109,11 @@ async function checkContentExistsAndHasBody(
   contentId: string,
   blogId?: string,
 ): Promise<'exists' | 'deleted' | 'empty_body'> {
+  if (type === 'product') return 'exists';
   try {
-    if (type === 'page') {
-      const { ok, status, data } = await haravanJson<{ page?: { body_html?: string } }>(
-        `/web/pages/${contentId}.json`,
-        token,
-      );
-      if (!ok || status === 404) return 'deleted';
-      const body = data?.page?.body_html ?? '';
-      if (body.trim() === '') return 'empty_body';
-      return 'exists';
-    }
-
-    if (type === 'article') {
-      if (!blogId) return 'deleted';
-      const { ok, status, data } = await haravanJson<{ article?: { body_html?: string } }>(
-        `/web/blogs/${blogId}/articles/${contentId}.json`,
-        token,
-      );
-      if (!ok || status === 404) return 'deleted';
-      const body = data?.article?.body_html ?? '';
-      if (body.trim() === '') return 'empty_body';
-      return 'exists';
-    }
-
-    return 'exists';
+    const r = await createOmniClient(token).content.get(type, contentId, blogId);
+    if (!r.ok) return 'deleted';
+    return String(r.data?.body_html ?? '').trim() === '' ? 'empty_body' : 'exists';
   } catch {
     return 'exists';
   }
@@ -197,35 +173,12 @@ async function fetchHaravanBodyHtml(
   blogId?: string,
 ): Promise<string | null> {
   try {
-    if (type === 'page') {
-      const { ok, data } = await haravanJson<{ page?: { body_html?: string } }>(
-        `/web/pages/${contentId}.json`,
-        token,
-      );
-      if (!ok) return null;
-      return data?.page?.body_html ?? '';
-    }
-    if (type === 'article') {
-      if (!blogId) return null;
-      const { ok, data } = await haravanJson<{ article?: { body_html?: string } }>(
-        `/web/blogs/${blogId}/articles/${contentId}.json`,
-        token,
-      );
-      if (!ok) return null;
-      return data?.article?.body_html ?? '';
-    }
-    if (type === 'product') {
-      const { ok, data } = await haravanJson<{ product?: { body_html?: string } }>(
-        `/com/products/${contentId}.json`,
-        token,
-      );
-      if (!ok) return null;
-      return data?.product?.body_html ?? '';
-    }
+    const r = await createOmniClient(token).content.get(type, contentId, blogId);
+    if (!r.ok) return null;
+    return String(r.data?.body_html ?? '');
   } catch {
     return null;
   }
-  return null;
 }
 
 /**

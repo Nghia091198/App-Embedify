@@ -33,10 +33,13 @@ vi.mock('@/server/haravan/webhook/subscribeApi.js', () => ({
   subscribeWebhook: subscribeWebhookMock,
 }));
 
-vi.mock('@/server/haravan/services/haravanApi.js', () => ({
+vi.mock('@/server/haravan/services/shop.js', () => ({
   getShopDomain: getShopDomainMock,
   getShopContactEmail: getShopContactEmailMock,
   getHaravanOperatorEmail: getHaravanOperatorEmailMock,
+}));
+
+vi.mock('@/server/haravan/services/scriptTags.js', () => ({
   purgeWidgetScriptTags: purgeWidgetScriptTagsMock,
   createScriptTag: createScriptTagMock,
 }));

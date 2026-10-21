@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type { Express, Request, Response } from 'express';
 import { consumeOAuthState, saveOAuthState, upsertHaravanSession } from '../../db/sessionStore.js';
-import { getShopDomain } from '../services/haravanApi.js';
+import { getShopDomain } from '../services/shop.js';
 import {
   buildOAuthReturnSearchFromQuery,
   buildPostOAuthRedirectUrl,
