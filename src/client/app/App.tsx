@@ -2,22 +2,33 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AboutTab } from '@/client/components/AboutTab';
 import { HistoryDropdown } from '@/client/components/HistoryDropdown';
 import { SettingsTab } from '@/client/components/settings/SettingsTab';
-import { api, onUnauthorized } from '@/client/lib/apiClient';
+import { onUnauthorized } from '@/client/lib/apiClient';
 import { type AppView, navigateAppView, parseAppViewFromSearch } from '@/client/lib/appViewQuery';
 import { APP_INFO } from '@/client/lib/appVersion';
 import { HistoryPage } from '@/client/pages/HistoryPage';
 import { MainPage } from '@/client/pages/MainPage';
+import { AUTH_ME_PATH, buildInstallUrl, getCurrentMerchant, readOAuthError } from '@/client/services/authService';
 import { WIDGET_DEFAULTS } from '@/shared/lib/widgetDefaults';
+import type { AuthMeResponse } from '@/shared/types/adminApi';
 
 type Tab = AppView;
 
-type Me = {
-  orgid?: string | null;
-  orgname?: string | null;
-  name?: string | null;
-  email?: string | null;
-  shop_domain?: string | null;
-};
+function viewTitle(view: AppView): string {
+  switch (view) {
+    case 'content':
+      return 'Nội dung';
+    case 'settings':
+      return 'Thiết lập';
+    case 'history':
+      return 'Lịch sử';
+    case 'about':
+      return 'Về chúng tôi';
+    default: {
+      const unhandled: never = view;
+      return unhandled;
+    }
+  }
+}
 
 export function App() {
   const [tab, setTab] = useState<Tab>(() =>
@@ -35,29 +46,21 @@ export function App() {
     if (view === 'content') return;
     navigateAppView(view, { rememberContentBeforeLeave: false });
   }, []);
-  const [me, setMe] = useState<Me | null | false>(false);
+  const [me, setMe] = useState<AuthMeResponse | null | false>(false);
   const [settingsMounted, setSettingsMounted] = useState(false);
   const [historyMounted, setHistoryMounted] = useState(false);
 
-  const headerTitle =
-    tab === 'content'
-      ? 'Nội dung'
-      : tab === 'settings'
-        ? 'Thiết lập'
-        : tab === 'history'
-          ? 'Lịch sử'
-          : 'Về chúng tôi';
+  const headerTitle = viewTitle(tab);
 
-  const oauthError = useMemo(() => {
-    if (typeof window === 'undefined') return null;
-    const q = new URLSearchParams(window.location.search).get('auth_error');
-    return q ? decodeURIComponent(q) : null;
-  }, []);
+  const oauthError = useMemo(
+    () => (typeof window === 'undefined' ? null : readOAuthError(window.location.search)),
+    [],
+  );
 
   useEffect(() => {
     const ctrl = new AbortController();
     void (async () => {
-      const r = await api.get<Me>('/api/auth/me', { signal: ctrl.signal });
+      const r = await getCurrentMerchant(ctrl.signal);
       if (r.error === 'aborted') return;
       setMe(r.ok && r.data ? r.data : null);
     })();
@@ -71,7 +74,7 @@ export function App() {
   useEffect(
     () =>
       onUnauthorized((url) => {
-        if (url.startsWith('/api/auth/me')) return;
+        if (url.startsWith(AUTH_ME_PATH)) return;
         setMe((prev) => (prev ? null : prev));
       }),
     [],
@@ -81,10 +84,7 @@ export function App() {
     if (me === false) return;
     if (me?.orgid) return;
     if (oauthError) return;
-    const qs = new URLSearchParams(window.location.search);
-    qs.delete('auth_error');
-    const suffix = qs.toString() ? `?${qs.toString()}` : '';
-    window.location.replace(`/api/auth/install${suffix}`);
+    window.location.replace(buildInstallUrl(window.location.search));
   }, [me, oauthError]);
 
   useEffect(() => {
@@ -111,9 +111,7 @@ export function App() {
 
   if (!me?.orgid) {
     if (oauthError) {
-      const qs = new URLSearchParams(window.location.search);
-      qs.delete('auth_error');
-      const installHref = `/api/auth/install${qs.toString() ? `?${qs.toString()}` : ''}`;
+      const installHref = buildInstallUrl(window.location.search);
       return (
         <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-slate-50 px-4">
           <p className="text-center text-sm text-rose-600">Đăng nhập thất bại: {oauthError}</p>

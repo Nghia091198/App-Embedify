@@ -3,10 +3,30 @@ import type {
   ProductSnapshot,
   WidgetBlockHistoryItem,
   WidgetBlockRow,
+  WidgetConfigParsed,
   WidgetContentType,
 } from './widget.js';
 
 /** Hợp đồng request/response của /api/admin/* — dùng chung client (services) và server (route). */
+
+/** GET /api/auth/me — merchant đang đăng nhập. */
+export interface AuthMeResponse {
+  user_sub?: string;
+  email?: string | null;
+  name?: string | null;
+  orgid?: string | null;
+  orgname?: string | null;
+  shop_domain?: string | null;
+  shop_email?: string | null;
+  operator_email?: string | null;
+}
+
+/** GET /api/admin/config */
+export interface AdminConfigResponse {
+  config?: WidgetConfigParsed;
+  /** Loại nội dung nào đã có ít nhất 1 block (để hiện chấm báo trên tab). */
+  configured_blocks?: Partial<Record<WidgetContentType, boolean>>;
+}
 
 /** GET /api/admin/block-history?limit&offset */
 export interface AdminBlockHistoryPage {

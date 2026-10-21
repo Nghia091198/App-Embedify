@@ -1,43 +1,14 @@
 import { useCallback } from 'react';
-import type { WidgetConfigParsed, WidgetContentType } from '@/shared/types/widget';
-import { api } from '@/client/lib/apiClient';
 import { useSWRResource } from '@/client/hooks/useSWRResource';
+import { type AdminConfig, getConfig, NO_CONFIGURED_BLOCKS } from '@/client/services/configService';
 
 export type ReloadConfigOptions = { silent?: boolean };
 
-export interface AdminConfigPayload {
-  config: WidgetConfigParsed | null;
-  configured_blocks: Record<WidgetContentType, boolean>;
-}
-
-const EMPTY_CONFIGURED: Record<WidgetContentType, boolean> = {
-  article: false,
-  page: false,
-  product: false,
-};
-
+/** Cấu hình widget của shop, cache 60s, tự làm mới khi quay lại tab. */
 export function useConfig() {
-  const fetchConfig = useCallback(async (): Promise<AdminConfigPayload> => {
-    const r = await api.get<{
-      config?: WidgetConfigParsed;
-      configured_blocks?: Partial<Record<WidgetContentType, boolean>>;
-    }>('/api/admin/config', { cache: 'no-store' });
-    if (!r.ok || !r.data) return { config: null, configured_blocks: { ...EMPTY_CONFIGURED } };
-    const j = r.data;
-    const cb = j.configured_blocks ?? {};
-    return {
-      config: j.config ?? null,
-      configured_blocks: {
-        article: Boolean(cb.article),
-        page: Boolean(cb.page),
-        product: Boolean(cb.product),
-      },
-    };
-  }, []);
-
-  const { data, loading, revalidate } = useSWRResource<AdminConfigPayload>({
+  const { data, loading, revalidate } = useSWRResource<AdminConfig>({
     key: 'admin:config',
-    fetcher: fetchConfig,
+    fetcher: getConfig,
     staleTimeMs: 60_000,
     revalidateOnFocus: true,
     enabled: true,
@@ -52,7 +23,7 @@ export function useConfig() {
 
   return {
     config: data?.config ?? null,
-    configuredBlocks: data?.configured_blocks ?? EMPTY_CONFIGURED,
+    configuredBlocks: data?.configuredBlocks ?? NO_CONFIGURED_BLOCKS,
     loading,
     reload,
   };
