@@ -1,15 +1,12 @@
-import type { NextFunction, Request, Response } from 'express';
+import type { NextFunction, Response } from 'express';
 import { getHaravanSessionById, type HaravanSessionRow, updateSessionTokens } from '../../db/sessionStore.js';
 import { logger } from '../../lib/logger.js';
 import { setRequestOrgId } from '../../lib/requestContext.js';
+import type { HaravanRequest } from '../types/index.js';
 import { getHaravanAuthConfig, SESSION_COOKIE, SESSION_COOKIE_MAX_AGE_MS, TOKEN_REFRESH_SKEW_MS } from './config.js';
 import { refreshTokens } from './oauth.js';
 
 export { SESSION_COOKIE };
-
-export interface HaravanRequest extends Request {
-  haravanSession?: HaravanSessionRow;
-}
 
 export function setSessionCookie(res: Response, sessionId: string): void {
   res.cookie(SESSION_COOKIE, sessionId, {

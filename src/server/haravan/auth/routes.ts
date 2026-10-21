@@ -16,7 +16,8 @@ import { normalizeOAuthCallbackBody, OAUTH_CALLBACK_PATHS, oauthCallbackBodyMidd
 import { getHaravanAuthConfig, missingHaravanEnv, OAUTH_STATE_TTL_MS } from './config.js';
 import { buildAuthorizeUrl, exchangeCode, resolveIdentity } from './oauth.js';
 import { collectShopInfo, runPostInstallTasks } from './postInstall.js';
-import { clearSessionCookie, type HaravanRequest, loadHaravanSession, setSessionCookie } from './session.js';
+import { clearSessionCookie, loadHaravanSession, setSessionCookie } from './session.js';
+import type { HaravanRequest } from '../types/index.js';
 
 /**
  * Endpoint cài app / đăng nhập Haravan:

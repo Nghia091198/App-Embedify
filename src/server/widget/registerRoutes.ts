@@ -27,7 +27,8 @@ import {
   getWidgetConfigRows,
   upsertWidgetConfig,
 } from '../db/widgetConfig.js';
-import { type HaravanRequest, loadHaravanSession } from '../haravan/auth/session.js';
+import { loadHaravanSession } from '../haravan/auth/session.js';
+import type { HaravanRequest } from '../haravan/types/index.js';
 import { renderBlockHtml } from '../../shared/lib/blockRenderer.js';
 import { resolveWidgetFontFamily } from '../../shared/lib/widgetFont.js';
 import {

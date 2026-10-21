@@ -1,16 +1,9 @@
 import { haravanWebhookRequest } from '../../lib/http/haravanClient.js';
 import { logger } from '../../lib/logger.js';
-
-export interface HaravanWebhookSubscription {
-  id: string;
-  event: string;
-  url: string;
-}
-
-type SubscribeResponse = { error?: boolean | string; message?: string };
+import type { HaravanWebhookSubscription, WebhookSubscribeResponse } from '../types/index.js';
 
 export async function subscribeWebhook(accessToken: string): Promise<boolean> {
-  const res = await haravanWebhookRequest<SubscribeResponse>('POST', accessToken, {});
+  const res = await haravanWebhookRequest<WebhookSubscribeResponse>('POST', accessToken, {});
   const data = res.data ?? {};
   const ok = res.ok && data.error === false;
   if (!ok) {

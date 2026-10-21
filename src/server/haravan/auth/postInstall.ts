@@ -10,7 +10,7 @@ import { logger } from '../../lib/logger.js';
 import { parseTrustedAppOrigin } from '../../lib/trustedOrigin.js';
 import { mergeShopInfoEmail } from '../../../shared/lib/shopInfo.js';
 import { subscribeWebhook } from '../webhook/subscribeApi.js';
-import type { MerchantIdentity } from './oauth.js';
+import type { MerchantIdentity } from '../types/index.js';
 
 /**
  * Việc cần làm SAU khi merchant cài / mở app — tách khỏi luồng xác thực trong routes.ts.

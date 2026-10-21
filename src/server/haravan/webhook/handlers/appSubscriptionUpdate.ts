@@ -2,43 +2,10 @@ import type { Request } from 'express';
 import { logger } from '../../../lib/logger.js';
 import { getSupabaseAdmin } from '../../../db/client.js';
 import { WIDGET_DEFAULTS } from '../../../../shared/lib/widgetDefaults.js';
+import type { HaravanSubscriptionWebhook, NormalizedSubscription } from '../../types/index.js';
 import { parseWebhookOrgIdFromRequest } from '../parseWebhookOrgId.js';
 
-interface HaravanSubscriptionWebhook {
-  org_id?: string | number;
-  orgid?: string | number;
-  id?: string | number;
-  client_id?: string;
-  created_at?: string;
-  updated_at?: string;
-  expired_at?: string;
-  cancelled_at?: string | null;
-  name?: string;
-  price?: number;
-  plan_id?: string;
-  quantity?: number;
-  status?: string;
-  app_subscription?: {
-    id?: string | number;
-    status?: string;
-    name?: string;
-    created_at?: string;
-    updated_at?: string;
-    activated_on?: string;
-    billing_on?: string;
-    trial_ends_on?: string;
-    expired_at?: string;
-    price?: number;
-  };
-}
-
-function normalizePayload(body: HaravanSubscriptionWebhook): {
-  id: string | null;
-  status: string;
-  name: string;
-  price: number | undefined;
-  expired_at: string | undefined;
-} {
+function normalizePayload(body: HaravanSubscriptionWebhook): NormalizedSubscription {
   const nested = body.app_subscription;
   const statusRaw = String(body.status ?? nested?.status ?? 'unknown').trim().toLowerCase();
   const status = statusRaw === 'canceled' ? 'cancelled' : statusRaw;

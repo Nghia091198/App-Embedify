@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
+import type { OAuthCallbackBody } from '../types/index.js';
 
 /**
  * Body POST callback OAuth từ Haravan (response_mode=form_post).
@@ -39,14 +40,6 @@ export function parseOAuthCallbackRawBody(raw: string): Record<string, string> {
     }
   }
   return body;
-}
-
-export interface OAuthCallbackBody {
-  code?: string;
-  id_token?: string;
-  state?: string;
-  error?: string;
-  error_description?: string;
 }
 
 /** Haravan đôi khi gửi key khác casing (`IdToken`, `idtoken`…) — chuẩn hoá. */

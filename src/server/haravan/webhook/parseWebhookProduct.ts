@@ -1,15 +1,11 @@
 import type { ProductSnapshot } from '../../../shared/types/widget.js';
+import type {
+  BlockProductRemoval,
+  HaravanProductWebhookBody,
+  RawBlockProductRow,
+  VariantPrice,
+} from '../types/index.js';
 import { coerceOrgId } from './parseWebhookOrgId.js';
-
-export interface HaravanProductWebhookBody {
-  id?: number | string;
-  product_id?: number | string;
-  title?: string;
-  body_html?: string;
-  product?: { id?: number | string };
-  variants?: Array<{ id?: number | string; price?: string | number; formatted_price?: string }>;
-  images?: Array<{ src?: string }>;
-}
 
 export function parseWebhookProductIdFromBody(body: unknown): string | null {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
@@ -40,9 +36,7 @@ export function parseProductsCache(raw: unknown): ProductSnapshot[] {
   return [];
 }
 
-export function firstVariantPriceFromProduct(
-  product: HaravanProductWebhookBody,
-): { price: number | null; formatted: string | null } {
+export function firstVariantPriceFromProduct(product: HaravanProductWebhookBody): VariantPrice {
   const v0 = product.variants?.[0];
   if (!v0) return { price: null, formatted: null };
   const fp = typeof v0.formatted_price === 'string' ? v0.formatted_price.trim() || null : null;
@@ -96,7 +90,7 @@ export function removeProductFromBlockData(
   productIds: string[],
   cache: ProductSnapshot[],
   productId: string,
-): { product_ids: string[]; products_cache: ProductSnapshot[]; isEmpty: boolean } {
+): BlockProductRemoval {
   const newIds = productIds.filter((id) => id !== String(productId));
   const newCache = cache.filter((item) => String(item.id) !== String(productId));
   return {
@@ -106,9 +100,6 @@ export function removeProductFromBlockData(
   };
 }
 
-export function blockRowsContainingProduct(
-  rows: Array<{ id: unknown; product_ids: unknown; products_cache: unknown }>,
-  productId: string,
-): Array<{ id: unknown; product_ids: unknown; products_cache: unknown }> {
+export function blockRowsContainingProduct(rows: RawBlockProductRow[], productId: string): RawBlockProductRow[] {
   return rows.filter((row) => parseBlockProductIds(row.product_ids).includes(String(productId)));
 }

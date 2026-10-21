@@ -5,7 +5,8 @@ import { logger } from '../lib/logger.js';
 import { apiStatsHandler } from '../apiStatsRoute.js';
 import { errorHandler, requestLogger } from '../requestLogger.js';
 import { registerAuthRoutes } from './auth/routes.js';
-import { type HaravanRequest, loadHaravanSession } from './auth/session.js';
+import { loadHaravanSession } from './auth/session.js';
+import type { HaravanRequest } from './types/index.js';
 import { createWebhookRouter } from './webhook/index.js';
 import { WEBHOOK_TOPICS_ACTIVE } from './webhook/registry.js';
 import {

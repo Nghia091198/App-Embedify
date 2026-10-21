@@ -4,6 +4,7 @@
  * - Đọc lười (mỗi lần gọi) để test có thể đổi ENV giữa các ca.
  * - `assertHaravanAuthConfig()` gọi lúc server khởi động: thiếu biến → không start (lỗi lộ ngay, không chờ merchant cài app).
  */
+import type { HaravanAuthConfig, HaravanAuthRequiredKey } from '../types/index.js';
 
 /** Quyền app yêu cầu khi merchant cài. Thêm/bớt quyền chỉ sửa ở đây. */
 export const HARAVAN_SCOPES = [
@@ -35,23 +36,11 @@ export const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
 /** Refresh access token khi còn ít hơn khoảng này. */
 export const TOKEN_REFRESH_SKEW_MS = 5 * 60 * 1000;
 
-export interface HaravanAuthConfig {
-  clientId: string;
-  clientSecret: string;
-  redirectUri: string;
-  /** Nơi redirect về sau OAuth; mặc định '/'. */
-  appOrigin: string;
-  /** Cookie `Secure` khi chạy production (HTTPS). */
-  secureCookies: boolean;
-}
-
 const ENV_KEYS = {
   clientId: 'HARAVAN_CLIENT_ID',
   clientSecret: 'HARAVAN_CLIENT_SECRET',
   redirectUri: 'HARAVAN_REDIRECT_URI',
-} as const;
-
-type RequiredKey = keyof typeof ENV_KEYS;
+} as const satisfies Record<HaravanAuthRequiredKey, string>;
 
 export function getHaravanAuthConfig(): HaravanAuthConfig {
   const env = (k: string) => process.env[k]?.trim() ?? '';
@@ -67,7 +56,7 @@ export function getHaravanAuthConfig(): HaravanAuthConfig {
 /** Tên biến ENV đang thiếu trong số `keys` (rỗng = đủ). */
 export function missingHaravanEnv(
   cfg: HaravanAuthConfig,
-  keys: RequiredKey[] = ['clientId', 'clientSecret', 'redirectUri'],
+  keys: HaravanAuthRequiredKey[] = ['clientId', 'clientSecret', 'redirectUri'],
 ): string[] {
   return keys.filter((k) => !cfg[k]).map((k) => ENV_KEYS[k]);
 }

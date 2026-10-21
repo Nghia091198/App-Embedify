@@ -7,8 +7,8 @@ import {
   parseProductsCache,
   parseWebhookProductIdFromBody,
   productWebhookPatchFromBody,
-  type HaravanProductWebhookBody,
 } from '../parseWebhookProduct.js';
+import type { HaravanProductWebhookBody } from '../../types/index.js';
 import { parseWebhookOrgIdFromRequest } from '../parseWebhookOrgId.js';
 
 /**

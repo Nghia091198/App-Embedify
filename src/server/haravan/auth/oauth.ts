@@ -1,6 +1,7 @@
 import { haravanTokenRequest, haravanUserInfo } from '../../lib/http/haravanClient.js';
 import { decodeJwtPayload } from '../../lib/jwtPayload.js';
 import { logger } from '../../lib/logger.js';
+import type { IdentityResult, RawTokenResponse, TokenSet } from '../types/index.js';
 import { getHaravanAuthConfig, HARAVAN_AUTHORIZE_URL, HARAVAN_SCOPES } from './config.js';
 
 /**
@@ -10,14 +11,6 @@ import { getHaravanAuthConfig, HARAVAN_AUTHORIZE_URL, HARAVAN_SCOPES } from './c
  *   refreshTokens()      → làm mới access token
  * + resolveIdentity()    → xác định merchant là ai, CHỈ từ nguồn server-to-server.
  */
-
-export interface TokenSet {
-  access_token: string;
-  refresh_token?: string;
-  id_token?: string;
-  expires_in: number;
-  scope?: string;
-}
 
 export function buildAuthorizeUrl(input: { state: string; nonce: string; orgId?: string }): string {
   const { clientId, redirectUri } = getHaravanAuthConfig();
@@ -32,14 +25,6 @@ export function buildAuthorizeUrl(input: { state: string; nonce: string; orgId?:
   if (input.orgId) u.searchParams.set('orgid', input.orgId);
   return u.toString();
 }
-
-type RawTokenResponse = {
-  access_token?: unknown;
-  refresh_token?: unknown;
-  id_token?: unknown;
-  expires_in?: unknown;
-  scope?: unknown;
-};
 
 /** Gọi /connect/token. POST chỉ retry khi 429 — code / refresh_token dùng một lần, không gửi lại khi 5xx. */
 async function requestTokens(grant: Record<string, string>, purpose: string): Promise<TokenSet | null> {
@@ -73,16 +58,6 @@ export function exchangeCode(code: string): Promise<TokenSet | null> {
 export function refreshTokens(refreshToken: string): Promise<TokenSet | null> {
   return requestTokens({ grant_type: 'refresh_token', refresh_token: refreshToken }, 'token refresh');
 }
-
-export interface MerchantIdentity {
-  sub: string;
-  orgid: string | null;
-  orgname: string | null;
-  email: string | null;
-  name: string | null;
-}
-
-export type IdentityResult = { ok: true; identity: MerchantIdentity } | { ok: false; error: string };
 
 const str = (v: unknown): string | null => (v == null || v === '' ? null : String(v));
 
