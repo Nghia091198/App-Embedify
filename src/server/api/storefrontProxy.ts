@@ -66,7 +66,7 @@ export async function storefrontCartAddProxy(req: Request, res: Response): Promi
   }
 
   if (!session) {
-    sendError(res, ApiErrorCode.NoSession);
+    sendError(res, ApiErrorCode.Unauthorized);
     return;
   }
 

@@ -399,7 +399,7 @@ async function adminGetBlocks(req: HaravanRequest, res: Response): Promise<void>
   } catch (err) {
     logger.error('adminGetBlocks error', { org_id: orgId });
     logger.error('adminGetBlocks failed', { err });
-    sendError(res, ApiErrorCode.Internal);
+    sendError(res, ApiErrorCode.InternalError);
   }
 }
 
@@ -450,7 +450,7 @@ async function adminGetBlockHistory(req: HaravanRequest, res: Response): Promise
   } catch (err) {
     logger.error('adminGetBlockHistory error', { org_id: orgId });
     logger.error('adminGetBlockHistory failed', { err });
-    sendError(res, ApiErrorCode.Internal);
+    sendError(res, ApiErrorCode.InternalError);
   }
 }
 
@@ -631,7 +631,7 @@ async function adminPostBlocks(req: HaravanRequest, res: Response): Promise<void
   } catch (err) {
     logger.error('adminPostBlocks error', { org_id: orgId });
     logger.error('adminPostBlocks failed', { err });
-    sendError(res, ApiErrorCode.Internal);
+    sendError(res, ApiErrorCode.InternalError);
   }
 }
 
@@ -718,7 +718,7 @@ async function adminCleanupOrphanBlocks(req: HaravanRequest, res: Response): Pro
   } catch (err) {
     logger.error('adminCleanupOrphanBlocks error', { org_id: orgId });
     logger.error('adminCleanupOrphanBlocks failed', { err });
-    sendError(res, ApiErrorCode.Internal);
+    sendError(res, ApiErrorCode.InternalError);
   }
 }
 
@@ -831,7 +831,7 @@ async function adminContentsWithBlocksHas(req: HaravanRequest, res: Response): P
   } catch (err) {
     logger.error('adminContentsWithBlocksHas error', { org_id: orgId });
     logger.error('adminContentsWithBlocksHas failed', { err });
-    sendError(res, ApiErrorCode.Internal);
+    sendError(res, ApiErrorCode.InternalError);
   }
 }
 
@@ -859,7 +859,7 @@ async function adminListContentsWithBlocks(req: HaravanRequest, res: Response): 
   } catch (err) {
     logger.error('adminListContentsWithBlocks error', { org_id: orgId });
     logger.error('adminListContentsWithBlocks failed', { err });
-    sendError(res, ApiErrorCode.Internal);
+    sendError(res, ApiErrorCode.InternalError);
   }
 }
 
@@ -914,7 +914,7 @@ async function adminListProductCollections(req: HaravanRequest, res: Response): 
     res.json({ items });
   } catch (e) {
     logger.error('adminListProductCollections failed', { err: String(e) });
-    sendError(res, ApiErrorCode.Internal);
+    sendError(res, ApiErrorCode.InternalError);
   }
 }
 

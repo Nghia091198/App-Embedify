@@ -4,7 +4,6 @@
  */
 export const ApiErrorCode = {
   Unauthorized: 'unauthorized',
-  NoSession: 'no_session',
   NoOrg: 'no_org',
   NotFound: 'not_found',
   MissingParams: 'missing_params',
@@ -17,9 +16,8 @@ export const ApiErrorCode = {
   TooManyProducts: 'too_many_products',
   ShopDomainNotFound: 'shop_domain_not_found',
   SessionError: 'session_error',
-  Internal: 'internal',
   InternalError: 'internal_error',
-  AppOriginMissing: 'APP_ORIGIN_missing',
+  AppOriginMissing: 'app_origin_missing',
   ProxyFailed: 'proxy_failed',
   ServiceUnavailable: 'service_unavailable',
 } as const;
@@ -28,7 +26,6 @@ export type ApiErrorCode = (typeof ApiErrorCode)[keyof typeof ApiErrorCode];
 
 export const API_ERROR_STATUS: Record<ApiErrorCode, number> = {
   [ApiErrorCode.Unauthorized]: 401,
-  [ApiErrorCode.NoSession]: 401,
   [ApiErrorCode.NoOrg]: 403,
   [ApiErrorCode.NotFound]: 404,
   [ApiErrorCode.MissingParams]: 400,
@@ -41,7 +38,6 @@ export const API_ERROR_STATUS: Record<ApiErrorCode, number> = {
   [ApiErrorCode.TooManyProducts]: 400,
   [ApiErrorCode.ShopDomainNotFound]: 400,
   [ApiErrorCode.SessionError]: 500,
-  [ApiErrorCode.Internal]: 500,
   [ApiErrorCode.InternalError]: 500,
   [ApiErrorCode.AppOriginMissing]: 500,
   [ApiErrorCode.ProxyFailed]: 502,

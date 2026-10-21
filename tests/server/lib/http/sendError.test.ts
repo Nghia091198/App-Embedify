@@ -20,17 +20,15 @@ describe('ApiErrorCode', () => {
   it('giá trị mã không đổi (client hiển thị / log nguyên văn — đổi = đổi hợp đồng API)', () => {
     expect(Object.values(ApiErrorCode).sort()).toEqual(
       [
-        'APP_ORIGIN_missing',
+        'app_origin_missing',
         'bad_params',
         'blog_id_required',
-        'internal',
         'internal_error',
         'invalid_body',
         'missing_ids',
         'missing_params',
         'missing_variant_id',
         'no_org',
-        'no_session',
         'not_found',
         'proxy_failed',
         'service_unavailable',
