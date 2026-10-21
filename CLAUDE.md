@@ -54,9 +54,10 @@ public/            # widget-snippet.js, widget-frame.html — URL cố định, 
 
 ## 🛠️ Công cụ bắt buộc dùng
 - Log server: `logger` (`server/lib/logger.ts`) — không `console.*` (trừ script CLI).
-- Gọi Haravan: `createOmniClient` (`server/lib/omni/`).
+- Gọi Haravan: `createOmniClient` (`server/haravan/api/client.ts`).
 - Gọi API từ client: `api` (`client/lib/apiClient.ts`).
 - ENV cài app: `getHaravanAuthConfig()` (`server/haravan/auth/config.ts`) — không đọc `process.env.HARAVAN_*` rải rác.
+- `server/lib/` CHỈ chứa hạ tầng không biết gì về Haravan hay widget (logger, requestContext, http). Code riêng Haravan → `server/haravan/`; riêng tính năng widget → `server/widget/`.
 
 ## 🔐 Hợp đồng bên ngoài — KHÔNG đổi nếu chưa hỏi
 - Path callback OAuth: `/api/haravan/oauth/callback`, `/api/auth/callback`; `/api/auth/install`, `/api/auth/login`.

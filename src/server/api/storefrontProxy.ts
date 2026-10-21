@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import { getHaravanSessionById, getHaravanSessionByOrgId } from '../db/sessionStore.js';
 import { SESSION_COOKIE } from '../haravan/auth/config.js';
-import { getShopDomain } from '../lib/haravanApi.js';
+import { getShopDomain } from '../haravan/services/haravanApi.js';
 import { httpRequest, parseJson } from '../lib/http/httpClient.js';
 import { logger } from '../lib/logger.js';
 

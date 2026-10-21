@@ -1,4 +1,4 @@
-import { resolveContentRepresentativeThumbnail } from '../lib/contentRepresentativeThumbnail.js';
+import { resolveContentRepresentativeThumbnail } from '../widget/history/contentThumbnail.js';
 import { normalizeHaravanImageUrl } from '../../shared/lib/haravanImageUrl.js';
 import type { WidgetBlockHistoryItem, WidgetContentType } from '../../shared/types/widget.js';
 import { listBlocksForContent } from './widgetBlocks.js';

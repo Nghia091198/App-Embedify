@@ -5,9 +5,9 @@ import {
   getShopContactEmail,
   getShopDomain,
   purgeWidgetScriptTags,
-} from '../../lib/haravanApi.js';
+} from '../services/haravanApi.js';
 import { logger } from '../../lib/logger.js';
-import { parseTrustedAppOrigin } from '../../lib/trustedOrigin.js';
+import { parseTrustedAppOrigin } from '../../config/appOrigin.js';
 import { mergeShopInfoEmail } from '../../../shared/lib/shopInfo.js';
 import { subscribeWebhook } from '../webhook/subscribeApi.js';
 import type { MerchantIdentity } from '../types/index.js';

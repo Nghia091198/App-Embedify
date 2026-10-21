@@ -1,8 +1,8 @@
-import { normalizeHaravanImageUrl } from '../../shared/lib/haravanImageUrl.js';
+import { normalizeHaravanImageUrl } from '../../../shared/lib/haravanImageUrl.js';
 import { productSnapshotImageUrl } from './historyThumbnail.js';
-import { fetchProductSnapshotsByIds, pickHaravanListImage } from './haravanApi.js';
-import { createOmniClient } from './omni/omniClient.js';
-import type { WidgetContentType } from '../../shared/types/widget.js';
+import { fetchProductSnapshotsByIds, pickHaravanListImage } from '../../haravan/services/haravanApi.js';
+import { createOmniClient } from '../../haravan/api/client.js';
+import type { WidgetContentType } from '../../../shared/types/widget.js';
 
 /**
  * Ảnh đại diện bài viết / trang / sản phẩm đang chỉnh — không dùng SP trong block widget.

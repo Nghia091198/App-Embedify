@@ -1,4 +1,4 @@
-import { haravanWebhookRequest } from '../../lib/http/haravanClient.js';
+import { haravanWebhookRequest } from '../api/transport.js';
 import { logger } from '../../lib/logger.js';
 import type { HaravanWebhookSubscription, WebhookSubscribeResponse } from '../types/index.js';
 

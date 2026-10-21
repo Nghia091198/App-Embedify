@@ -1,5 +1,5 @@
 import { getSupabaseAdmin } from './client.js';
-import { getShopOverride } from '../lib/shopOverrides.js';
+import { getShopOverride } from '../widget/config/shopOverrides.js';
 import { WIDGET_DEFAULTS } from '../../shared/lib/widgetDefaults.js';
 import type { WidgetConfigParsed } from '../../shared/types/widget.js';
 

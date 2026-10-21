@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { shopBypassesBilling } from '@/server/lib/shopOverrides.js';
+import { shopBypassesBilling } from '@/server/widget/config/shopOverrides.js';
 import { WIDGET_DEFAULTS } from '@/shared/lib/widgetDefaults.js';
 import { WEBHOOK_TOPICS_ACTIVE } from '@/server/haravan/webhook/registry.js';
 

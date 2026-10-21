@@ -1,7 +1,7 @@
 import type { WidgetContentType } from '../../../shared/types/widget.js';
-import { haravanJson } from '../http/haravanClient.js';
-import type { HttpErrorKind } from '../http/httpClient.js';
-import { logger } from '../logger.js';
+import { haravanJson } from './transport.js';
+import type { HttpErrorKind } from '../../lib/http/httpClient.js';
+import { logger } from '../../lib/logger.js';
 import { OmniEndpoints as E, type OmniQuery } from './endpoints.js';
 import type {
   HrvArticle,
@@ -14,7 +14,7 @@ import type {
   HrvScriptTag,
   HrvShop,
   HrvUser,
-} from './types.js';
+} from '../types/api.js';
 
 /**
  * Điểm gọi DUY NHẤT tới Haravan Open API (Omni) cho mọi module nghiệp vụ.

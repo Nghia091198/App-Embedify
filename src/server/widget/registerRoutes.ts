@@ -17,9 +17,9 @@ import {
   listDistinctConfiguredContentKeys,
   paginateConfiguredKeys,
 } from '../db/widgetBlocksConfigured.js';
-import { hydrateConfiguredContentItems } from '../lib/hydrateConfiguredContentList.js';
+import { hydrateConfiguredContentItems } from './contents/configuredContentList.js';
 import { computeBlockSaveEvents } from '../../shared/lib/blockHistoryDiff.js';
-import { resolveContentRepresentativeThumbnail } from '../lib/contentRepresentativeThumbnail.js';
+import { resolveContentRepresentativeThumbnail } from './history/contentThumbnail.js';
 import { emailFromShopInfo, mergeShopInfoEmail } from '../../shared/lib/shopInfo.js';
 import {
   clampProductThumbCount,
@@ -47,7 +47,7 @@ import {
   listPagesContent,
   listProductsAsContent,
   listProductsPage,
-} from '../lib/haravanApi.js';
+} from '../haravan/services/haravanApi.js';
 import {
   blocksNeedProductHydration,
   collectMissingProductIds,
@@ -56,7 +56,7 @@ import {
 } from '../../shared/lib/hydrateBlockProductsCache.js';
 import { hasHaravanWidgetMarkupInHtml } from '../../shared/lib/mergeBodyForHaravan.js';
 import { logger } from '../lib/logger.js';
-import { sanitizeThemeColorCss } from '../lib/themeColorSanitize.js';
+import { sanitizeThemeColorCss } from './config/themeColor.js';
 import type {
   ProductSnapshot,
   WidgetBlockInput,

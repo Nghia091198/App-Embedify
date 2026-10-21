@@ -9,7 +9,7 @@ vi.mock('@/server/db/sessionStore.js', () => ({
   saveOAuthState: saveOAuthStateMock,
 }));
 
-import { HARAVAN_OAUTH_RETURN_COOKIE } from '@/server/lib/haravanOAuthReturn.js';
+import { HARAVAN_OAUTH_RETURN_COOKIE } from '@/server/haravan/auth/returnUrl.js';
 import { installHandler } from '@/server/haravan/auth/routes.js';
 
 function makeRes() {

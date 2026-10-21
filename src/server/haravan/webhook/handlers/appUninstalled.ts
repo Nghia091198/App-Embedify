@@ -9,7 +9,7 @@ import { getSupabaseAdmin } from '../../../db/client.js';
 import { parseWebhookOrgIdFromRequest, webhookBodyDebugKeys } from '../parseWebhookOrgId.js';
 import { approximateLiquidStripHtml } from '../../../../shared/lib/haravanProductDescription.js';
 import { hasHaravanWidgetMarkupInHtml, stripAllHaravanWidgetSections } from '../../../../shared/lib/mergeBodyForHaravan.js';
-import { createOmniClient } from '../../../lib/omni/omniClient.js';
+import { createOmniClient } from '../../api/client.js';
 import type { WidgetContentType } from '../../../../shared/types/widget.js';
 
 function wait(ms: number): Promise<void> {

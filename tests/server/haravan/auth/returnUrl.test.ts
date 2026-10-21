@@ -3,7 +3,7 @@ import {
   buildOAuthReturnSearchFromQuery,
   buildPostOAuthRedirectUrl,
   oauthReturnCookieValue,
-} from '@/server/lib/haravanOAuthReturn.js';
+} from '@/server/haravan/auth/returnUrl.js';
 
 describe('buildOAuthReturnSearchFromQuery', () => {
   it('giữ product_id và orgid, bỏ auth_error', () => {

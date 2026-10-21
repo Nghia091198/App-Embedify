@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseTrustedAppOrigin } from '@/server/lib/trustedOrigin.js';
+import { parseTrustedAppOrigin } from '@/server/config/appOrigin.js';
 
 describe('parseTrustedAppOrigin', () => {
   it('accepts valid https origin and strips path/query/hash', () => {

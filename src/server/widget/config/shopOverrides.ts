@@ -1,4 +1,4 @@
-import type { WidgetConfigParsed } from '../../shared/types/widget.js';
+import type { WidgetConfigParsed } from '../../../shared/types/widget.js';
 
 /**
  * Override config per-shop — không dùng if/else hardcode trong business logic.
@@ -27,7 +27,11 @@ export function getShopOverride(orgId: string): ShopOverride {
   return SHOP_OVERRIDES[orgId] ?? {};
 }
 
-/** Shop được miễn billing (override), bất kể BILLING_ENABLED. */
+/**
+ * Shop được miễn billing (override), bất kể BILLING_ENABLED.
+ * CHƯA được nối vào luồng nào — sẽ dùng trong module entitlements khi bật billing.
+ * Hiện chỉ `config` trong SHOP_OVERRIDES có hiệu lực (gộp vào widget config ở db/widgetConfig.ts).
+ */
 export function shopBypassesBilling(orgId: string): boolean {
   return getShopOverride(orgId).bypass_billing === true;
 }

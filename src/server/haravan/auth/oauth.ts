@@ -1,5 +1,5 @@
-import { haravanTokenRequest, haravanUserInfo } from '../../lib/http/haravanClient.js';
-import { decodeJwtPayload } from '../../lib/jwtPayload.js';
+import { haravanTokenRequest, haravanUserInfo } from '../api/transport.js';
+import { decodeJwtPayload } from './jwt.js';
 import { logger } from '../../lib/logger.js';
 import type { IdentityResult, RawTokenResponse, TokenSet } from '../types/index.js';
 import { getHaravanAuthConfig, HARAVAN_AUTHORIZE_URL, HARAVAN_SCOPES } from './config.js';

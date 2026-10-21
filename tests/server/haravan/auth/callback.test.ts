@@ -33,7 +33,7 @@ vi.mock('@/server/haravan/webhook/subscribeApi.js', () => ({
   subscribeWebhook: subscribeWebhookMock,
 }));
 
-vi.mock('@/server/lib/haravanApi.js', () => ({
+vi.mock('@/server/haravan/services/haravanApi.js', () => ({
   getShopDomain: getShopDomainMock,
   getShopContactEmail: getShopContactEmailMock,
   getHaravanOperatorEmail: getHaravanOperatorEmailMock,
@@ -41,7 +41,7 @@ vi.mock('@/server/lib/haravanApi.js', () => ({
   createScriptTag: createScriptTagMock,
 }));
 
-import { HARAVAN_OAUTH_RETURN_COOKIE } from '@/server/lib/haravanOAuthReturn.js';
+import { HARAVAN_OAUTH_RETURN_COOKIE } from '@/server/haravan/auth/returnUrl.js';
 import { callbackHandler } from '@/server/haravan/auth/routes.js';
 import { SESSION_COOKIE, SESSION_COOKIE_MAX_AGE_MS } from '@/server/haravan/auth/config.js';
 

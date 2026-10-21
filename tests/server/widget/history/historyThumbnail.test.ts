@@ -5,7 +5,7 @@ import {
   pickHistoryThumbnailForBlock,
   productSnapshotImageUrl,
   resolveHistoryThumbnailCandidates,
-} from '@/server/lib/historyThumbnail.js';
+} from '@/server/widget/history/historyThumbnail.js';
 import { normalizeHaravanImageUrl } from '@/shared/lib/haravanImageUrl.js';
 
 describe('haravanImageUrl', () => {

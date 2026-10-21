@@ -4,7 +4,7 @@ import {
   buildOAuthReturnSearchFromQuery,
   buildPostOAuthRedirectUrl,
   oauthReturnCookieValue,
-} from '@/server/lib/haravanOAuthReturn.js';
+} from '@/server/haravan/auth/returnUrl.js';
 
 /** Luồng: Haravan auto-open → chưa quyền → install → OAuth → redirect về đúng SP. */
 describe('Haravan app link OAuth return flow', () => {

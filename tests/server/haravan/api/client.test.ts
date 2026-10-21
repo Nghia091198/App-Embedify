@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { OmniEndpoints, withQuery } from '@/server/lib/omni/endpoints.js';
-import { createOmniClient } from '@/server/lib/omni/omniClient.js';
+import { OmniEndpoints, withQuery } from '@/server/haravan/api/endpoints.js';
+import { createOmniClient } from '@/server/haravan/api/client.js';
 
 vi.mock('@/server/lib/logger.js', () => ({
   logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },

@@ -1,5 +1,5 @@
-import { normalizeHaravanImageUrl } from '../../shared/lib/haravanImageUrl.js';
-import type { ProductSnapshot } from '../../shared/types/widget.js';
+import { normalizeHaravanImageUrl } from '../../../shared/lib/haravanImageUrl.js';
+import type { ProductSnapshot } from '../../../shared/types/widget.js';
 
 type BlockWithCache = {
   block_index?: number;

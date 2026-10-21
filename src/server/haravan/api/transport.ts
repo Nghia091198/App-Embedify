@@ -1,4 +1,4 @@
-import { httpRequest, parseJson, type HttpRequestOptions, type HttpResult } from './httpClient.js';
+import { httpRequest, parseJson, type HttpRequestOptions, type HttpResult } from '../../lib/http/httpClient.js';
 
 /**
  * Điểm gọi DUY NHẤT tới các domain của Haravan. Mỗi service có tên riêng để thống kê:

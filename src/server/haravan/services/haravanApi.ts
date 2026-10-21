@@ -9,17 +9,17 @@ import type {
   WidgetBlockRow,
   WidgetContentType,
   WidgetPublicRenderFlags,
-} from '../../shared/types/widget.js';
+} from '../../../shared/types/widget.js';
 import {
   approximateLiquidStripHtml,
   resolveHaravanProductBodyPlainForPut,
   stripDescCheckMarkup,
-} from '../../shared/lib/haravanProductDescription.js';
-import { haravanJson, haravanUserInfo } from './http/haravanClient.js';
-import { logger } from './logger.js';
-import { mergeHaravanBodyWithStaticBlocksAndWidgetFrame } from '../../shared/lib/mergeBodyForHaravan.js';
-import { createOmniClient } from './omni/omniClient.js';
-import { isHaravanServiceEmail } from '../../shared/lib/shopInfo.js';
+} from '../../../shared/lib/haravanProductDescription.js';
+import { haravanJson, haravanUserInfo } from '../api/transport.js';
+import { logger } from '../../lib/logger.js';
+import { mergeHaravanBodyWithStaticBlocksAndWidgetFrame } from '../../../shared/lib/mergeBodyForHaravan.js';
+import { createOmniClient } from '../api/client.js';
+import { isHaravanServiceEmail } from '../../../shared/lib/shopInfo.js';
 
 /** Re-export để các module đang `import { haravanJson } from './haravanApi.js'` không phải đổi. */
 export { haravanJson };

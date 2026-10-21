@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type { Express, Request, Response } from 'express';
 import { consumeOAuthState, saveOAuthState, upsertHaravanSession } from '../../db/sessionStore.js';
-import { getShopDomain } from '../../lib/haravanApi.js';
+import { getShopDomain } from '../services/haravanApi.js';
 import {
   buildOAuthReturnSearchFromQuery,
   buildPostOAuthRedirectUrl,
@@ -9,7 +9,7 @@ import {
   oauthReturnCookieOptions,
   oauthReturnCookieValue,
   readOAuthReturnSearchFromRequest,
-} from '../../lib/haravanOAuthReturn.js';
+} from './returnUrl.js';
 import { logger } from '../../lib/logger.js';
 import { emailFromShopInfo } from '../../../shared/lib/shopInfo.js';
 import { normalizeOAuthCallbackBody, OAUTH_CALLBACK_PATHS, oauthCallbackBodyMiddleware } from './callbackBody.js';

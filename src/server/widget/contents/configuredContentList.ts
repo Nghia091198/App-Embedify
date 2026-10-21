@@ -1,9 +1,9 @@
-import type { ConfiguredContentKey } from '../db/widgetBlocksConfigured.js';
+import type { ConfiguredContentKey } from '../../db/widgetBlocksConfigured.js';
 import type {
   AdminConfiguredContentItem,
   WidgetContentType,
-} from '../../shared/types/widget.js';
-import { fetchProductsByIds, getArticle, getPage } from './haravanApi.js';
+} from '../../../shared/types/widget.js';
+import { fetchProductsByIds, getArticle, getPage } from '../../haravan/services/haravanApi.js';
 
 export type { AdminConfiguredContentItem };
 
