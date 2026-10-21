@@ -35,6 +35,7 @@ tests/             # Mirror đúng cấu trúc src/ (tests/server/…, tests/sha
 public/            # widget-snippet.js, widget-frame.html — URL cố định, shop đang trỏ vào
 ```
 - `src/client/lib/` hiện có là cấu trúc cũ: code mới đặt vào `services/` hoặc `utils/`, chuyển dần khi chạm vào.
+- `public/widget-snippet.js`, `public/widget-frame.html` là JS thuần chạy trực tiếp trên storefront / trong iframe của shop — giữ nguyên JS, KHÔNG chuyển sang TypeScript hay đưa qua bundler.
 
 ## 🔄 Data flow and side effects
 - **Client:** `services` (apiClient → `/api/*`) → `stores` → `hooks` → `pages` / `components`
