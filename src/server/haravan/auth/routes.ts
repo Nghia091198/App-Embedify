@@ -11,6 +11,8 @@ import {
   readOAuthReturnSearchFromRequest,
 } from './returnUrl.js';
 import { logger } from '../../lib/logger.js';
+import { sendError } from '../../lib/http/sendError.js';
+import { ApiErrorCode } from '../../../shared/constants/apiErrors.js';
 import { emailFromShopInfo } from '../../../shared/lib/shopInfo.js';
 import { normalizeOAuthCallbackBody, OAUTH_CALLBACK_PATHS, oauthCallbackBodyMiddleware } from './callbackBody.js';
 import { getHaravanAuthConfig, missingHaravanEnv, OAUTH_STATE_TTL_MS } from './config.js';
@@ -162,7 +164,7 @@ function shopDomainFromSession(shopInfo: unknown): string | null {
 async function meHandler(req: HaravanRequest, res: Response): Promise<void> {
   const s = req.haravanSession;
   if (!s) {
-    res.status(401).json({ error: 'unauthorized' });
+    sendError(res, ApiErrorCode.Unauthorized);
     return;
   }
   // shop_domain đã lưu lúc OAuth → không gọi Haravan mỗi lần mở admin; chỉ gọi khi session thiếu.

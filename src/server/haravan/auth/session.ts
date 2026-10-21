@@ -1,6 +1,8 @@
 import type { NextFunction, Response } from 'express';
 import { getHaravanSessionById, type HaravanSessionRow, updateSessionTokens } from '../../db/sessionStore.js';
 import { logger } from '../../lib/logger.js';
+import { sendError } from '../../lib/http/sendError.js';
+import { ApiErrorCode } from '../../../shared/constants/apiErrors.js';
 import { setRequestOrgId } from '../../lib/requestContext.js';
 import type { HaravanRequest } from '../types/index.js';
 import { getHaravanAuthConfig, SESSION_COOKIE, SESSION_COOKIE_MAX_AGE_MS, TOKEN_REFRESH_SKEW_MS } from './config.js';
@@ -55,13 +57,13 @@ async function refreshIfExpiring(row: HaravanSessionRow): Promise<HaravanSession
 export async function loadHaravanSession(req: HaravanRequest, res: Response, next: NextFunction): Promise<void> {
   const sid = req.cookies?.[SESSION_COOKIE] as string | undefined;
   if (!sid) {
-    res.status(401).json({ error: 'unauthorized' });
+    sendError(res, ApiErrorCode.Unauthorized);
     return;
   }
   try {
     const row = await getHaravanSessionById(sid);
     if (!row) {
-      res.status(401).json({ error: 'unauthorized' });
+      sendError(res, ApiErrorCode.Unauthorized);
       return;
     }
     req.haravanSession = await refreshIfExpiring(row).catch((err: unknown) => {
@@ -72,6 +74,6 @@ export async function loadHaravanSession(req: HaravanRequest, res: Response, nex
     next();
   } catch (err) {
     logger.error('load session failed', { err });
-    res.status(500).json({ error: 'session_error' });
+    sendError(res, ApiErrorCode.SessionError);
   }
 }

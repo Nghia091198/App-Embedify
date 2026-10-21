@@ -2,6 +2,8 @@ import type { Response } from 'express';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import { logger } from '../lib/logger.js';
+import { sendError } from '../lib/http/sendError.js';
+import { ApiErrorCode } from '../../shared/constants/apiErrors.js';
 import { apiStatsHandler } from '../apiStatsRoute.js';
 import { errorHandler, requestLogger } from '../requestLogger.js';
 import { registerAuthRoutes } from './auth/routes.js';
@@ -22,7 +24,7 @@ function asyncHandler(
   return (req, res) => {
     void Promise.resolve(fn(req, res)).catch((err: unknown) => {
       logger.error('route handler failed', { route: req.path, method: req.method, err });
-      if (!res.headersSent) res.status(500).json({ error: 'internal_error' });
+      if (!res.headersSent) sendError(res, ApiErrorCode.InternalError);
     });
   };
 }
@@ -53,7 +55,7 @@ export function createHaravanApp(): express.Express {
 async function subscribeHandler(req: HaravanRequest, res: Response): Promise<void> {
   const token = req.haravanSession?.access_token;
   if (!token) {
-    res.status(401).json({ error: 'unauthorized' });
+    sendError(res, ApiErrorCode.Unauthorized);
     return;
   }
   const ok = await subscribeWebhook(token);
@@ -63,7 +65,7 @@ async function subscribeHandler(req: HaravanRequest, res: Response): Promise<voi
 async function unsubscribeHandler(req: HaravanRequest, res: Response): Promise<void> {
   const token = req.haravanSession?.access_token;
   if (!token) {
-    res.status(401).json({ error: 'unauthorized' });
+    sendError(res, ApiErrorCode.Unauthorized);
     return;
   }
   const ok = await unsubscribeWebhook(token);

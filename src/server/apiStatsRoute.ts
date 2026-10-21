@@ -1,6 +1,8 @@
 import { timingSafeEqual } from 'node:crypto';
 import type { Request, Response } from 'express';
 import { apiMonitor } from './lib/http/apiMonitor.js';
+import { sendError } from './lib/http/sendError.js';
+import { ApiErrorCode } from '../shared/constants/apiErrors.js';
 
 /**
  * GET /api/internal/api-stats — xem API outbound đang chạy + thống kê theo endpoint.
@@ -25,7 +27,7 @@ export function apiStatsHandler(req: Request, res: Response): void {
   }
   const given = req.header('x-internal-token') ?? '';
   if (!tokenMatches(given, expected)) {
-    res.status(401).json({ error: 'unauthorized' });
+    sendError(res, ApiErrorCode.Unauthorized);
     return;
   }
   const snap = apiMonitor.snapshot();

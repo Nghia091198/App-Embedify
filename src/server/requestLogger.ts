@@ -1,6 +1,8 @@
 import type { NextFunction, Request, Response } from 'express';
 import { logger, type LogContext } from './lib/logger.js';
 import { resolveRequestId, runWithRequestContext } from './lib/requestContext.js';
+import { sendError } from './lib/http/sendError.js';
+import { ApiErrorCode } from '../shared/constants/apiErrors.js';
 
 type SessionLike = { haravanSession?: { orgid?: string | null } | null };
 
@@ -57,5 +59,5 @@ export function requestLogger(req: Request, res: Response, next: NextFunction): 
 export function errorHandler(err: unknown, req: Request, res: Response, _next: NextFunction): void {
   log.error('unhandled route error', { route: req.path, method: req.method, err });
   if (res.headersSent) return;
-  res.status(500).json({ error: 'internal_error', request_id: res.getHeader('x-request-id') ?? null });
+  sendError(res, ApiErrorCode.InternalError, { request_id: res.getHeader('x-request-id') ?? null });
 }

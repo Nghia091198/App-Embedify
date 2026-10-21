@@ -59,6 +59,8 @@ import {
 } from '../../shared/lib/hydrateBlockProductsCache.js';
 import { hasHaravanWidgetMarkupInHtml } from '../../shared/lib/mergeBodyForHaravan.js';
 import { logger } from '../lib/logger.js';
+import { sendError } from '../lib/http/sendError.js';
+import { ApiErrorCode } from '../../shared/constants/apiErrors.js';
 import { sanitizeThemeColorCss } from './config/themeColor.js';
 import type {
   ContentRef,
@@ -239,7 +241,7 @@ async function getPublicBlocks(req: Request, res: Response): Promise<void> {
   const blogQ = req.query.blog_id ?? req.query.bid;
   const blogId = blogQ != null && String(blogQ).trim() ? String(blogQ).trim() : undefined;
   if (!contentType || !contentId || !orgId) {
-    res.status(400).json({ error: 'missing_params' });
+    sendError(res, ApiErrorCode.MissingParams);
     return;
   }
   try {
@@ -257,7 +259,7 @@ async function getPublicBlocks(req: Request, res: Response): Promise<void> {
       if (fromRow) resolvedBlogId = String(fromRow).trim();
     }
     if (isMissingBlogId({ type: contentType, id: contentId, blogId: resolvedBlogId })) {
-      res.status(400).json({ error: 'blog_id_required' });
+      sendError(res, ApiErrorCode.BlogIdRequired);
       return;
     }
 
@@ -338,7 +340,7 @@ async function getPublicBlocks(req: Request, res: Response): Promise<void> {
       content_id: contentId,
       err: String(e),
     });
-    res.status(503).json({ error: 'service_unavailable' });
+    sendError(res, ApiErrorCode.ServiceUnavailable);
   }
 }
 
@@ -346,7 +348,7 @@ async function adminGetBlocks(req: HaravanRequest, res: Response): Promise<void>
   const orgId = req.haravanSession?.orgid;
   const token = req.haravanSession?.access_token;
   if (!orgId || !token) {
-    res.status(403).json({ error: 'no_org' });
+    sendError(res, ApiErrorCode.NoOrg);
     return;
   }
   const contentType = parseContentType(String(req.params.contentType ?? ''));
@@ -354,11 +356,11 @@ async function adminGetBlocks(req: HaravanRequest, res: Response): Promise<void>
   const blogQ = req.query.blog_id;
   const blogId = blogQ != null && String(blogQ).trim() ? String(blogQ).trim() : undefined;
   if (!contentType || !contentId) {
-    res.status(400).json({ error: 'bad_params' });
+    sendError(res, ApiErrorCode.BadParams);
     return;
   }
   if (isMissingBlogId({ type: contentType, id: contentId, blogId })) {
-    res.status(400).json({ error: 'blog_id_required' });
+    sendError(res, ApiErrorCode.BlogIdRequired);
     return;
   }
   try {
@@ -397,7 +399,7 @@ async function adminGetBlocks(req: HaravanRequest, res: Response): Promise<void>
   } catch (err) {
     logger.error('adminGetBlocks error', { org_id: orgId });
     logger.error('adminGetBlocks failed', { err });
-    res.status(500).json({ error: 'internal' });
+    sendError(res, ApiErrorCode.Internal);
   }
 }
 
@@ -427,7 +429,7 @@ async function adminGetBlockHistory(req: HaravanRequest, res: Response): Promise
   const orgId = session?.orgid;
   const token = session?.access_token;
   if (!orgId || !session || !token) {
-    res.status(403).json({ error: 'no_org' });
+    sendError(res, ApiErrorCode.NoOrg);
     return;
   }
   const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit ?? '10'), 10) || 10));
@@ -448,7 +450,7 @@ async function adminGetBlockHistory(req: HaravanRequest, res: Response): Promise
   } catch (err) {
     logger.error('adminGetBlockHistory error', { org_id: orgId });
     logger.error('adminGetBlockHistory failed', { err });
-    res.status(500).json({ error: 'internal' });
+    sendError(res, ApiErrorCode.Internal);
   }
 }
 
@@ -456,7 +458,7 @@ async function adminPostBlocks(req: HaravanRequest, res: Response): Promise<void
   const orgId = req.haravanSession?.orgid;
   const token = req.haravanSession?.access_token;
   if (!orgId || !token) {
-    res.status(403).json({ error: 'no_org' });
+    sendError(res, ApiErrorCode.NoOrg);
     return;
   }
   const contentType = parseContentType(String(req.body?.content_type ?? ''));
@@ -465,16 +467,16 @@ async function adminPostBlocks(req: HaravanRequest, res: Response): Promise<void
   const blogId = blogIdRaw || undefined;
   const rawBlocks = Array.isArray(req.body?.blocks) ? req.body.blocks : null;
   if (!contentType || !contentId || !rawBlocks) {
-    res.status(400).json({ error: 'invalid_body' });
+    sendError(res, ApiErrorCode.InvalidBody);
     return;
   }
   if (isMissingBlogId({ type: contentType, id: contentId, blogId })) {
-    res.status(400).json({ error: 'blog_id_required' });
+    sendError(res, ApiErrorCode.BlogIdRequired);
     return;
   }
   const cfg = await getWidgetConfigParsed(orgId);
   if (rawBlocks.length > cfg.max_blocks_per_content) {
-    res.status(400).json({ error: 'too_many_blocks' });
+    sendError(res, ApiErrorCode.TooManyBlocks);
     return;
   }
 
@@ -483,7 +485,7 @@ async function adminPostBlocks(req: HaravanRequest, res: Response): Promise<void
     const b = rawBlocks[i] as Record<string, unknown>;
     const product_ids = Array.isArray(b.product_ids) ? b.product_ids.map(String) : [];
     if (product_ids.length > cfg.max_products_per_block) {
-      res.status(400).json({ error: 'too_many_products' });
+      sendError(res, ApiErrorCode.TooManyProducts);
       return;
     }
     const display_type = b.display_type === 'slider' ? 'slider' : 'grid';
@@ -629,7 +631,7 @@ async function adminPostBlocks(req: HaravanRequest, res: Response): Promise<void
   } catch (err) {
     logger.error('adminPostBlocks error', { org_id: orgId });
     logger.error('adminPostBlocks failed', { err });
-    res.status(500).json({ error: 'internal' });
+    sendError(res, ApiErrorCode.Internal);
   }
 }
 
@@ -641,7 +643,7 @@ async function adminCleanupOrphanBlocks(req: HaravanRequest, res: Response): Pro
   const orgId = req.haravanSession?.orgid;
   const token = req.haravanSession?.access_token;
   if (!orgId || !token) {
-    res.status(403).json({ error: 'no_org' });
+    sendError(res, ApiErrorCode.NoOrg);
     return;
   }
 
@@ -716,14 +718,14 @@ async function adminCleanupOrphanBlocks(req: HaravanRequest, res: Response): Pro
   } catch (err) {
     logger.error('adminCleanupOrphanBlocks error', { org_id: orgId });
     logger.error('adminCleanupOrphanBlocks failed', { err });
-    res.status(500).json({ error: 'internal' });
+    sendError(res, ApiErrorCode.Internal);
   }
 }
 
 async function adminGetConfig(req: HaravanRequest, res: Response): Promise<void> {
   const orgId = req.haravanSession?.orgid;
   if (!orgId) {
-    res.status(403).json({ error: 'no_org' });
+    sendError(res, ApiErrorCode.NoOrg);
     return;
   }
   const [config, rows, configured_blocks] = await Promise.all([
@@ -738,7 +740,7 @@ async function adminGetConfig(req: HaravanRequest, res: Response): Promise<void>
 async function adminPostConfig(req: HaravanRequest, res: Response): Promise<void> {
   const orgId = req.haravanSession?.orgid;
   if (!orgId) {
-    res.status(403).json({ error: 'no_org' });
+    sendError(res, ApiErrorCode.NoOrg);
     return;
   }
   const body = req.body as Record<string, unknown>;
@@ -814,12 +816,12 @@ async function adminPostConfig(req: HaravanRequest, res: Response): Promise<void
 async function adminContentsWithBlocksHas(req: HaravanRequest, res: Response): Promise<void> {
   const orgId = req.haravanSession?.orgid;
   if (!orgId) {
-    res.status(403).json({ error: 'no_org' });
+    sendError(res, ApiErrorCode.NoOrg);
     return;
   }
   const contentType = parseContentType(String(req.query.type ?? ''));
   if (!contentType) {
-    res.status(400).json({ error: 'bad_params' });
+    sendError(res, ApiErrorCode.BadParams);
     return;
   }
   try {
@@ -829,7 +831,7 @@ async function adminContentsWithBlocksHas(req: HaravanRequest, res: Response): P
   } catch (err) {
     logger.error('adminContentsWithBlocksHas error', { org_id: orgId });
     logger.error('adminContentsWithBlocksHas failed', { err });
-    res.status(500).json({ error: 'internal' });
+    sendError(res, ApiErrorCode.Internal);
   }
 }
 
@@ -837,12 +839,12 @@ async function adminListContentsWithBlocks(req: HaravanRequest, res: Response): 
   const orgId = req.haravanSession?.orgid;
   const token = req.haravanSession?.access_token;
   if (!orgId || !token) {
-    res.status(403).json({ error: 'no_org' });
+    sendError(res, ApiErrorCode.NoOrg);
     return;
   }
   const contentType = parseContentType(String(req.query.type ?? ''));
   if (!contentType) {
-    res.status(400).json({ error: 'bad_params' });
+    sendError(res, ApiErrorCode.BadParams);
     return;
   }
   const page = Math.max(1, Number(req.query.page ?? 1));
@@ -857,7 +859,7 @@ async function adminListContentsWithBlocks(req: HaravanRequest, res: Response): 
   } catch (err) {
     logger.error('adminListContentsWithBlocks error', { org_id: orgId });
     logger.error('adminListContentsWithBlocks failed', { err });
-    res.status(500).json({ error: 'internal' });
+    sendError(res, ApiErrorCode.Internal);
   }
 }
 
@@ -865,7 +867,7 @@ async function adminListContents(req: HaravanRequest, res: Response): Promise<vo
   const orgId = req.haravanSession?.orgid;
   const token = req.haravanSession?.access_token;
   if (!orgId || !token) {
-    res.status(403).json({ error: 'no_org' });
+    sendError(res, ApiErrorCode.NoOrg);
     return;
   }
   const type = parseContentType(String(req.query.type ?? '')) ?? ContentType.Article;
@@ -903,7 +905,7 @@ function listContentsOfType(input: {
 async function adminListProductCollections(req: HaravanRequest, res: Response): Promise<void> {
   const token = req.haravanSession?.access_token;
   if (!token) {
-    res.status(403).json({ error: 'no_org' });
+    sendError(res, ApiErrorCode.NoOrg);
     return;
   }
   try {
@@ -912,7 +914,7 @@ async function adminListProductCollections(req: HaravanRequest, res: Response): 
     res.json({ items });
   } catch (e) {
     logger.error('adminListProductCollections failed', { err: String(e) });
-    res.status(500).json({ error: 'internal' });
+    sendError(res, ApiErrorCode.Internal);
   }
 }
 
@@ -920,7 +922,7 @@ async function adminListProducts(req: HaravanRequest, res: Response): Promise<vo
   const orgId = req.haravanSession?.orgid;
   const token = req.haravanSession?.access_token;
   if (!orgId || !token) {
-    res.status(403).json({ error: 'no_org' });
+    sendError(res, ApiErrorCode.NoOrg);
     return;
   }
   const page = Math.max(1, Number(req.query.page ?? 1));
@@ -939,14 +941,14 @@ async function adminListProducts(req: HaravanRequest, res: Response): Promise<vo
 async function adminProductSnapshots(req: HaravanRequest, res: Response): Promise<void> {
   const token = req.haravanSession?.access_token;
   if (!token) {
-    res.status(401).json({ error: 'unauthorized' });
+    sendError(res, ApiErrorCode.Unauthorized);
     return;
   }
   const body = (req.body ?? {}) as { ids?: unknown };
   const raw = body.ids;
   const ids = Array.isArray(raw) ? raw.map((x) => String(x).trim()).filter(Boolean) : [];
   if (ids.length === 0) {
-    res.status(400).json({ error: 'missing_ids' });
+    sendError(res, ApiErrorCode.MissingIds);
     return;
   }
   const max = 50;
@@ -957,18 +959,18 @@ async function adminProductSnapshots(req: HaravanRequest, res: Response): Promis
 async function adminContentDetail(req: HaravanRequest, res: Response): Promise<void> {
   const token = req.haravanSession?.access_token;
   if (!token) {
-    res.status(401).json({ error: 'unauthorized' });
+    sendError(res, ApiErrorCode.Unauthorized);
     return;
   }
   const type = parseContentType(String(req.query.type ?? ''));
   const id = String(req.query.id ?? '').trim();
   const blogId = String(req.query.blog_id ?? '').trim();
   if (!type || !id) {
-    res.status(400).json({ error: 'bad_params' });
+    sendError(res, ApiErrorCode.BadParams);
     return;
   }
   if (isMissingBlogId({ type, id, blogId })) {
-    res.status(400).json({ error: 'blog_id_required' });
+    sendError(res, ApiErrorCode.BlogIdRequired);
     return;
   }
   res.json((await fetchContentDetail(token, { type, id, blogId })) ?? null);
@@ -992,7 +994,7 @@ function fetchContentDetail(token: string, content: ContentRef) {
 async function adminSnippetInstall(req: HaravanRequest, res: Response): Promise<void> {
   const token = req.haravanSession?.access_token;
   if (!token) {
-    res.status(401).json({ error: 'unauthorized' });
+    sendError(res, ApiErrorCode.Unauthorized);
     return;
   }
   const origin = process.env.APP_ORIGIN?.trim();
@@ -1000,7 +1002,7 @@ async function adminSnippetInstall(req: HaravanRequest, res: Response): Promise<
   const proto = req.protocol;
   const base = origin || (host ? `${proto}://${host}` : '');
   if (!base) {
-    res.status(500).json({ error: 'APP_ORIGIN_missing' });
+    sendError(res, ApiErrorCode.AppOriginMissing);
     return;
   }
   const root = base.replace(/\/$/, '');

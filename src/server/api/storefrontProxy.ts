@@ -4,6 +4,8 @@ import { SESSION_COOKIE } from '../haravan/auth/config.js';
 import { getShopDomain } from '../haravan/services/shop.js';
 import { httpRequest, parseJson } from '../lib/http/httpClient.js';
 import { logger } from '../lib/logger.js';
+import { sendError } from '../lib/http/sendError.js';
+import { ApiErrorCode } from '../../shared/constants/apiErrors.js';
 
 /**
  * Lấy shop_domain từ session row (ưu tiên shop_info.shop_domain, fallback gọi /com/shop.json).
@@ -42,7 +44,7 @@ export async function storefrontCartAddProxy(req: Request, res: Response): Promi
   const variantId = body.variantId == null ? '' : String(body.variantId).trim();
   const quantity = Math.max(1, Number(body.quantity) || 1);
   if (!variantId) {
-    res.status(400).json({ error: 'missing_variant_id' });
+    sendError(res, ApiErrorCode.MissingVariantId);
     return;
   }
 
@@ -64,13 +66,13 @@ export async function storefrontCartAddProxy(req: Request, res: Response): Promi
   }
 
   if (!session) {
-    res.status(401).json({ error: 'no_session' });
+    sendError(res, ApiErrorCode.NoSession);
     return;
   }
 
   const shopDomain = await resolveShopDomain(session);
   if (!shopDomain) {
-    res.status(400).json({ error: 'shop_domain_not_found' });
+    sendError(res, ApiErrorCode.ShopDomainNotFound);
     return;
   }
 
@@ -91,7 +93,7 @@ export async function storefrontCartAddProxy(req: Request, res: Response): Promi
 
   if (storeRes.status === 0) {
     logger.error('storefront cart-add failed', { shop_domain: shopDomain, error: storeRes.error });
-    res.status(502).json({ error: 'proxy_failed', message: storeRes.error ?? 'network' });
+    sendError(res, ApiErrorCode.ProxyFailed, { message: storeRes.error ?? 'network' });
     return;
   }
 

@@ -2,6 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import express, { type Express, type RequestHandler } from 'express';
 import { isOAuthCallbackPath } from './haravan/auth/callbackBody.js';
+import { sendError } from './lib/http/sendError.js';
+import { ApiErrorCode } from '../shared/constants/apiErrors.js';
 
 /**
  * App HTTP production: phục vụ SPA admin (dist/) + API Express (/api, /hook) trong CÙNG 1 process Node.
@@ -66,7 +68,7 @@ export function createServerApp({ distDir, backend }: ServerAppOptions): Express
 
   app.use((req, res) => {
     if (isBackendPath(req.path)) {
-      res.status(404).json({ error: 'not_found' });
+      sendError(res, ApiErrorCode.NotFound);
       return;
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') {
