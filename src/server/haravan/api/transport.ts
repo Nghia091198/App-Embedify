@@ -6,14 +6,14 @@ import { httpRequest, parseJson, type HttpRequestOptions, type HttpResult } from
  *   haravan-accounts  → https://accounts.haravan.com  (OAuth token, userinfo)
  *   haravan-webhook   → https://webhook.haravan.com   (subscribe webhook)
  */
-export const HARAVAN_API_BASE = 'https://apis.haravan.com';
-export const HARAVAN_ACCOUNTS_BASE = 'https://accounts.haravan.com';
-export const HARAVAN_WEBHOOK_BASE = 'https://webhook.haravan.com';
+const HARAVAN_API_BASE = 'https://apis.haravan.com';
+const HARAVAN_ACCOUNTS_BASE = 'https://accounts.haravan.com';
+const HARAVAN_WEBHOOK_BASE = 'https://webhook.haravan.com';
 
 type CallOptions = Omit<HttpRequestOptions, 'service'>;
 
 /** Header chuẩn cho mọi call Haravan — sửa ở đây là áp dụng cho toàn app. */
-export function haravanHeaders(
+function haravanHeaders(
   accessToken: string,
   contentType: 'json' | 'form' | 'none' = 'json',
   extra?: Record<string, string>,
@@ -36,7 +36,7 @@ export interface HaravanJsonResult<T> {
 }
 
 /**
- * Thay thế trực tiếp cho `haravanJson` cũ trong lib/haravanApi.ts (cùng shape trả về + field `error`).
+ * GET/PUT/POST/DELETE tới apis.haravan.com với header chuẩn. Code nghiệp vụ dùng createOmniClient (api/client.ts), không gọi trực tiếp.
  * Khác biệt: có timeout/retry/log, và lỗi network trả `{ ok:false, status:0 }` thay vì throw.
  */
 export async function haravanJson<T>(

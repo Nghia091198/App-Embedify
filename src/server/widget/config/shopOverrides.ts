@@ -14,7 +14,7 @@ export interface ShopOverride {
   _note?: string;
 }
 
-export const SHOP_OVERRIDES: Record<string, ShopOverride> = {
+const SHOP_OVERRIDES: Record<string, ShopOverride> = {
   /** Shop nội bộ — bypass billing mãi mãi */
   '200000883969': {
     bypass_billing: true,

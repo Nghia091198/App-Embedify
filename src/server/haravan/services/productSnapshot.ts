@@ -17,7 +17,7 @@ function toNumber(v: unknown): number | null {
 const optionalString = (v: unknown): string | null => (v != null ? String(v) : null);
 const nonBlankString = (v: unknown): string | null => (v != null && String(v).trim() ? String(v) : null);
 
-export function formatMoney(amount: string | number | null | undefined, currency = '₫'): string {
+function formatMoney(amount: string | number | null | undefined, currency = '₫'): string {
   if (amount == null || amount === '') return '';
   const n = typeof amount === 'string' ? Number.parseFloat(amount) : amount;
   if (Number.isNaN(n)) return String(amount);

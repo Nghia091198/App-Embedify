@@ -159,7 +159,7 @@ function shopDomainFromSession(shopInfo: unknown): string | null {
   return raw.trim().replace(/^https?:\/\//i, '').replace(/\/$/, '') || null;
 }
 
-export async function meHandler(req: HaravanRequest, res: Response): Promise<void> {
+async function meHandler(req: HaravanRequest, res: Response): Promise<void> {
   const s = req.haravanSession;
   if (!s) {
     res.status(401).json({ error: 'unauthorized' });

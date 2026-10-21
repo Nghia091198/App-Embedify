@@ -56,7 +56,7 @@ const SENSITIVE_KEY = /(token|secret|password|passwd|authorization|cookie|api[_-
 const MAX_DEPTH = 5;
 const MAX_STRING = 2000;
 
-export function serializeError(err: unknown, depth = 0): Record<string, unknown> | unknown {
+function serializeError(err: unknown, depth = 0): Record<string, unknown> | unknown {
   if (!(err instanceof Error)) return err;
   const out: Record<string, unknown> = { name: err.name, message: err.message };
   if (err.stack) out.stack = err.stack.split('\n').slice(0, 8).join('\n');

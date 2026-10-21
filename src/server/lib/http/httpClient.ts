@@ -78,7 +78,7 @@ function parseRetryAfterMs(headers: Headers | null): number | null {
   return Number.isNaN(at) ? null : Math.max(0, at - Date.now());
 }
 
-export function computeBackoffMs(attempt: number, base: number, max: number, retryAfterMs: number | null): number {
+function computeBackoffMs(attempt: number, base: number, max: number, retryAfterMs: number | null): number {
   if (retryAfterMs != null) return Math.min(max, retryAfterMs);
   const exp = base * 2 ** (attempt - 1);
   const jitter = Math.random() * base;

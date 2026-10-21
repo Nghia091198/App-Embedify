@@ -25,7 +25,8 @@ import {
   clampProductThumbCount,
   getWidgetConfigParsed,
   getWidgetConfigRows,
-  upsertWidgetConfig,
+  type PersistedWidgetConfig,
+  saveWidgetConfig,
 } from '../db/widgetConfig.js';
 import { loadHaravanSession } from '../haravan/auth/session.js';
 import type { HaravanRequest } from '../haravan/types/index.js';
@@ -799,8 +800,8 @@ async function adminPostConfig(req: HaravanRequest, res: Response): Promise<void
   if (typeof body.theme_cart_count_selector === 'string') {
     entries.push(['theme_cart_count_selector', body.theme_cart_count_selector.trim()]);
   }
-  for (const [k, v] of entries) {
-    await upsertWidgetConfig(orgId, k, v);
+  if (entries.length > 0) {
+    await saveWidgetConfig(orgId, Object.fromEntries(entries) as PersistedWidgetConfig);
   }
   logger.info('config updated', {
     org_id: orgId,

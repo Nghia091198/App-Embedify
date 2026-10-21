@@ -83,7 +83,7 @@ export function parseWidgetConfig(raw: Record<string, unknown>): WidgetConfigPar
   };
 }
 
-export function invalidateWidgetConfigCache(orgId: string): void {
+function invalidateWidgetConfigCache(orgId: string): void {
   cache.delete(orgId);
 }
 
@@ -116,7 +116,8 @@ export async function getWidgetConfigParsed(orgId: string): Promise<WidgetConfig
   return result;
 }
 
-type PersistedConfig = Partial<
+/** Field được lưu trong DB — 3 giới hạn còn lại lấy từ widgetDefaults, không lưu. */
+export type PersistedWidgetConfig = Partial<
   Omit<
     WidgetConfigParsed,
     'show_hidden_products' | 'max_blocks_per_content' | 'max_products_per_block'
@@ -124,10 +125,10 @@ type PersistedConfig = Partial<
 >;
 
 /**
- * Save toàn bộ config — 1 UPSERT duy nhất.
+ * Lưu nhiều field config trong MỘT lần ghi (đọc config hiện tại → gộp → upsert).
  * Chỉ lưu các fields thực sự cần persist (bỏ qua constants từ widgetDefaults).
  */
-export async function saveWidgetConfig(orgId: string, updates: PersistedConfig): Promise<void> {
+export async function saveWidgetConfig(orgId: string, updates: PersistedWidgetConfig): Promise<void> {
   const admin = getSupabaseAdmin();
 
   const { data } = await admin
@@ -187,10 +188,3 @@ export async function getWidgetConfigRows(orgId: string): Promise<Record<string,
     Object.entries(parsed).map(([k, v]) => [k, String(v)]),
   ) as Record<string, string>;
 }
-
-/** @deprecated Dùng saveWidgetConfig thay thế */
-export async function upsertWidgetConfig(orgId: string, key: string, value: string): Promise<void> {
-  await saveWidgetConfig(orgId, { [key]: value } as PersistedConfig);
-}
-
-export const WIDGET_CONFIG_DEFAULTS = CONFIG_DEFAULTS;

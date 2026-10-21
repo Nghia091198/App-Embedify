@@ -23,7 +23,7 @@ export function withQuery(path: string, query?: OmniQuery): string {
 }
 
 /** Base path (không có `.json`) của 1 nội dung theo loại — dùng cho cả resource lẫn metafields. */
-export function contentBasePath(type: WidgetContentType, id: string | number, blogId?: string | number): string {
+function contentBasePath(type: WidgetContentType, id: string | number, blogId?: string | number): string {
   switch (type) {
     case 'page':
       return `/web/pages/${seg(id)}`;
