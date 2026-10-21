@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import express, { type Express, type RequestHandler } from 'express';
-import { isOAuthCallbackPath } from './haravan/shared/oauthCallbackPaths.js';
+import { isOAuthCallbackPath } from './haravan/auth/callbackBody.js';
 
 /**
  * App HTTP production: phục vụ SPA admin (dist/) + API Express (/api, /hook) trong CÙNG 1 process Node.

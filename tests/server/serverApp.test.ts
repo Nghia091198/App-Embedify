@@ -6,7 +6,7 @@ import type { Server } from 'node:http';
 import express from 'express';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createServerApp } from '@/server/serverApp';
-import { HARAVAN_OAUTH_CALLBACK_PATH } from '@/server/haravan/shared/oauthCallbackPaths';
+import { HARAVAN_OAUTH_CALLBACK_PATH } from '@/server/haravan/auth/callbackBody';
 
 let server: Server;
 let base = '';

@@ -10,7 +10,7 @@ vi.mock('@/server/db/sessionStore.js', () => ({
 }));
 
 import { HARAVAN_OAUTH_RETURN_COOKIE } from '@/server/lib/haravanOAuthReturn.js';
-import { installHandler } from '@/server/haravan/oauth/install.js';
+import { installHandler } from '@/server/haravan/auth/routes.js';
 
 function makeRes() {
   return {
@@ -62,5 +62,16 @@ describe('installHandler', () => {
 
     expect(res.cookie).not.toHaveBeenCalled();
     expect(res.redirect).toHaveBeenCalledTimes(1);
+  });
+
+  it('thiếu ENV → 500 nêu tên biến, không lưu state', async () => {
+    vi.stubEnv('HARAVAN_CLIENT_ID', '');
+    const res = makeRes();
+
+    await installHandler({ query: {} } as unknown as Request, res);
+
+    expect(res.status).toHaveBeenCalledWith(500);
+    expect(res.send).toHaveBeenCalledWith('Missing HARAVAN_CLIENT_ID');
+    expect(saveOAuthStateMock).not.toHaveBeenCalled();
   });
 });

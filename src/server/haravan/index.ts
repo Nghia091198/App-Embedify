@@ -4,18 +4,8 @@ import express from 'express';
 import { logger } from '../lib/logger.js';
 import { apiStatsHandler } from '../apiStatsRoute.js';
 import { errorHandler, requestLogger } from '../requestLogger.js';
-import type { HaravanRequest } from './authMiddleware.js';
-import { loadHaravanSession } from './authMiddleware.js';
-import { bindSupabaseHandler } from './oauth/bindSupabase.js';
-import { callbackHandler } from './oauth/callback.js';
-import { crawlerContextHandler } from './oauth/crawlerContext.js';
-import { installHandler } from './oauth/install.js';
-import { loginHandler } from './oauth/login.js';
-import { logoutHandler } from './oauth/logout.js';
-import { meHandler } from './oauth/me.js';
-import { refreshHandler } from './oauth/refresh.js';
-import { HARAVAN_OAUTH_CALLBACK_PATH } from './shared/oauthCallbackPaths.js';
-import { haravanOAuthRawBodyMiddleware } from './shared/haravanOAuthRawBody.js';
+import { registerAuthRoutes } from './auth/routes.js';
+import { type HaravanRequest, loadHaravanSession } from './auth/session.js';
 import { createWebhookRouter } from './webhook/index.js';
 import { WEBHOOK_TOPICS_ACTIVE } from './webhook/registry.js';
 import {
@@ -37,26 +27,12 @@ function asyncHandler(
 }
 
 export function createHaravanApp(): express.Express {
-  const haravanOAuthBody = haravanOAuthRawBodyMiddleware();
-
   const app = express();
   app.disable('x-powered-by');
   app.use(cookieParser());
   app.use(requestLogger);
 
-  const auth = express.Router();
-  auth.get('/install', (req, res) => void installHandler(req, res));
-  auth.get('/login', loginHandler);
-  auth.post('/callback', haravanOAuthBody, (req, res) => void callbackHandler(req, res));
-  auth.get('/me', loadHaravanSession, asyncHandler(meHandler));
-  auth.get('/crawler-context', loadHaravanSession, asyncHandler(crawlerContextHandler));
-  auth.post('/refresh', loadHaravanSession, asyncHandler(refreshHandler));
-  auth.post('/logout', logoutHandler);
-  auth.post('/bind-supabase', express.json(), loadHaravanSession, asyncHandler(bindSupabaseHandler));
-  app.use('/api/auth', auth);
-  app.post(HARAVAN_OAUTH_CALLBACK_PATH, haravanOAuthBody, (req, res) =>
-    void callbackHandler(req, res),
-  );
+  registerAuthRoutes(app);
 
   app.use('/hook', createWebhookRouter());
 

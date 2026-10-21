@@ -4,8 +4,7 @@ import { fileURLToPath } from 'node:url';
 import type { Connect, Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv } from 'vite';
-import { isOAuthCallbackPath } from './src/server/haravan/shared/oauthCallbackPaths';
-import { parseOAuthCallbackRawBody } from './src/server/haravan/shared/parseOAuthCallbackBody';
+import { isOAuthCallbackPath, parseOAuthCallbackRawBody } from './src/server/haravan/auth/callbackBody';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 

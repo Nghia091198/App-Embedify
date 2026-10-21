@@ -12,8 +12,17 @@ const loadedEnvFiles = loadEnvFiles(process.cwd(), mode);
 
 // Import SAU khi nạp env: logger / Supabase đọc process.env lúc khởi tạo module.
 const { logger } = await import('./lib/logger.js');
+const { assertHaravanAuthConfig } = await import('./haravan/auth/config.js');
 const { createHaravanApp } = await import('./haravan/index.js');
 const { createServerApp } = await import('./serverApp.js');
+
+// Thiếu HARAVAN_CLIENT_ID / SECRET / REDIRECT_URI → dừng ngay, không đợi tới lúc merchant cài app mới lỗi.
+try {
+  assertHaravanAuthConfig();
+} catch (err) {
+  logger.error('server không khởi động được', { err });
+  process.exit(1);
+}
 
 const port = Number(process.env.PORT) || 8090;
 const host = process.env.HOST || '0.0.0.0';
