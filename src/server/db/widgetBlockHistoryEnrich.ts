@@ -2,6 +2,7 @@ import { resolveContentRepresentativeThumbnail } from '../widget/history/content
 import { normalizeHaravanImageUrl } from '../../shared/lib/haravanImageUrl.js';
 import type { WidgetBlockHistoryItem, WidgetContentType } from '../../shared/types/widget.js';
 import { listBlocksForContent } from './widgetBlocks.js';
+import { requiresBlogId } from '../../shared/constants/contentType.js';
 
 type ContentKey = `${WidgetContentType}:${string}`;
 
@@ -31,7 +32,7 @@ export async function enrichBlockHistoryItems(
 
     const ckey = `${it.content_type}:${it.content_id}` as ContentKey;
 
-    if (!blogIdByContent.has(ckey) && it.content_type === 'article') {
+    if (!blogIdByContent.has(ckey) && requiresBlogId(it.content_type)) {
       try {
         const blocks = await listBlocksForContent(orgId, it.content_type, it.content_id);
         blogIdByContent.set(ckey, blocks[0]?.blog_id ?? undefined);

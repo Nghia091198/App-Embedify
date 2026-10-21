@@ -1,4 +1,5 @@
 import type { ProductSnapshot, WidgetBlockRow } from '../../shared/types/widget.js';
+import { requiresBlogId } from '../../shared/constants/contentType.js';
 import { api } from './apiClient.js';
 import {
   blocksNeedProductHydration,
@@ -42,7 +43,7 @@ export async function reloadBlocksFromApi(sel: {
   blog_id?: string | null;
 }): Promise<WidgetBlockRow[] | null> {
   const qs = new URLSearchParams();
-  if (sel.type === 'article' && sel.blog_id) qs.set('blog_id', sel.blog_id);
+  if (requiresBlogId(sel.type) && sel.blog_id) qs.set('blog_id', sel.blog_id);
   const r = await api.get<{ blocks?: WidgetBlockRow[] }>(`/api/admin/blocks/${sel.type}/${sel.id}`, {
     query: qs,
     // Gọi sau khi lưu — không dùng chung request GET cũ có thể đã bắt đầu trước khi lưu.

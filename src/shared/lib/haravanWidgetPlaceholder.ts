@@ -1,4 +1,5 @@
 import type { WidgetContentType } from '../types/widget.js';
+import { requiresBlogId } from '../constants/contentType.js';
 import {
   EMBED_CLASS,
   EMBED_DATA_ATTR,
@@ -149,7 +150,7 @@ export function buildHaravanWidgetPlaceholderMarkup(
     `${EMBED_DATA_ATTR.CONTENT_TYPE}="${escapeHtmlAttr(contentType)}"`,
     `${EMBED_DATA_ATTR.CONTENT_ID}="${escapeHtmlAttr(contentId)}"`,
     `${EMBED_DATA_ATTR.ORG}="${escapeHtmlAttr(orgId)}"`,
-    contentType === 'article' && blogId?.trim()
+    requiresBlogId(contentType) && blogId?.trim()
       ? `${EMBED_DATA_ATTR.BLOG_ID}="${escapeHtmlAttr(blogId.trim())}"`
       : '',
   ]

@@ -1,4 +1,5 @@
 import { getSupabaseAdmin } from './client.js';
+import { requiresBlogId } from '../../shared/constants/contentType.js';
 import type { WidgetContentType } from '../../shared/types/widget.js';
 
 export interface ConfiguredContentKey {
@@ -60,7 +61,7 @@ export async function listDistinctConfiguredContentKeys(
     if (!content_id) continue;
     const blog_id =
       rec.blog_id != null && String(rec.blog_id).trim() ? String(rec.blog_id).trim() : null;
-    const key = contentType === 'article' ? `${content_id}:${blog_id ?? ''}` : content_id;
+    const key = requiresBlogId(contentType) ? `${content_id}:${blog_id ?? ''}` : content_id;
     const updated_at = rec.updated_at != null ? String(rec.updated_at) : '';
     const prev = seen.get(key);
     if (!prev) {

@@ -1,9 +1,26 @@
+import { ContentType, requiresBlogId } from '@/shared/constants/contentType';
 import type { WidgetContentType } from '@/shared/types/widget';
 
 export interface HaravanSelectedContentForQuery {
   type: WidgetContentType;
   id: string;
   blog_id?: string;
+}
+
+/** Tên tham số id riêng theo loại — link app Haravan dùng các key này để mở đúng nội dung. */
+function contentIdParam(type: WidgetContentType): 'product_id' | 'article_id' | 'page_id' {
+  switch (type) {
+    case ContentType.Product:
+      return 'product_id';
+    case ContentType.Article:
+      return 'article_id';
+    case ContentType.Page:
+      return 'page_id';
+    default: {
+      const unhandled: never = type;
+      return unhandled;
+    }
+  }
 }
 
 export function buildHaravanAppLinkSearch(
@@ -47,13 +64,12 @@ export function buildHaravanAppLinkSearch(
   if (id) {
     qs.set('id', id);
     qs.set('content_id', id);
-    if (next.type === 'product') qs.set('product_id', id);
-    if (next.type === 'article') qs.set('article_id', id);
-    if (next.type === 'page') qs.set('page_id', id);
+    qs.set(contentIdParam(next.type), id);
   }
 
-  if (next.type === 'article' && next.blog_id?.trim()) {
-    qs.set('blog_id', next.blog_id.trim());
+  const blogId = next.blog_id?.trim();
+  if (requiresBlogId(next.type) && blogId) {
+    qs.set('blog_id', blogId);
   }
 
   const out = qs.toString();

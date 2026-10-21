@@ -1,5 +1,6 @@
 /** Đọc/ghi `widget_blocks` (Supabase) — nguồn chính cho admin + public render. */
 import { getSupabaseAdmin } from './client.js';
+import { requiresBlogId } from '../../shared/constants/contentType.js';
 import type {
   BlockDisplayType,
   ProductImage,
@@ -145,7 +146,7 @@ export async function replaceBlocksForContent(
     org_id: orgId,
     content_type: contentType,
     content_id: contentId,
-    ...(contentType === 'article' && blogId ? { blog_id: blogId } : {}),
+    ...(requiresBlogId(contentType) && blogId ? { blog_id: blogId } : {}),
     block_index: b.block_index,
     title: b.title ?? null,
     position: b.position,

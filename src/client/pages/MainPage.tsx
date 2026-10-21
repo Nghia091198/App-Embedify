@@ -9,6 +9,7 @@ import { ProductPicker } from '@/client/components/ProductPicker';
 import { Toast, type ToastVariant } from '@/client/components/Toast';
 import { useConfig } from '@/client/hooks/useConfig';
 import { useDebouncedValue } from '@/client/hooks/useDebouncedValue';
+import { ContentType, requiresBlogId } from '@/shared/constants/contentType';
 import type {
   AdminContentListItem,
   ProductCustomCollectionItem,
@@ -45,22 +46,31 @@ interface Selected {
   thumbnail?: string | null;
 }
 
-function buildStorefrontLiveUrl(
-  storefrontBase: string | undefined,
-  type: WidgetContentType,
-  handle: string,
-  blogHandle?: string,
-): string | null {
+interface StorefrontLiveUrlInput {
+  storefrontBase: string | undefined;
+  type: WidgetContentType;
+  handle: string;
+  /** Bắt buộc với bài viết — URL storefront là /blogs/{blogHandle}/{handle}. */
+  blogHandle?: string;
+}
+
+/** Link xem nội dung trên storefront. Thiếu domain / handle / blog handle (bài viết) → null. */
+function buildStorefrontLiveUrl({ storefrontBase, type, handle, blogHandle }: StorefrontLiveUrlInput): string | null {
   const base = storefrontBase?.trim().replace(/\/$/, '');
   if (!base || !handle) return null;
   const h = encodeURIComponent(handle);
-  if (type === 'page') return `${base}/pages/${h}`;
-  if (type === 'article') {
-    if (!blogHandle) return null;
-    return `${base}/blogs/${encodeURIComponent(blogHandle)}/${h}`;
+  switch (type) {
+    case ContentType.Page:
+      return `${base}/pages/${h}`;
+    case ContentType.Article:
+      return blogHandle ? `${base}/blogs/${encodeURIComponent(blogHandle)}/${h}` : null;
+    case ContentType.Product:
+      return `${base}/products/${h}`;
+    default: {
+      const unhandled: never = type;
+      return unhandled;
+    }
   }
-  if (type === 'product') return `${base}/products/${h}`;
-  return null;
 }
 
 function emptyBlock(index: number, contentType: WidgetContentType, contentId: string): WidgetBlockRow {
@@ -197,8 +207,8 @@ export function MainPage({ shopDomain, urlSyncActive = true }: MainPageProps) {
   const maxProducts = config?.max_products_per_block ?? 15;
 
   const [contentType, setContentType] = useState<WidgetContentType>(() => {
-    if (typeof window === 'undefined') return 'article';
-    return parseWidgetContentTypeFromSearch(window.location.search) ?? 'article';
+    if (typeof window === 'undefined') return ContentType.Article;
+    return parseWidgetContentTypeFromSearch(window.location.search) ?? ContentType.Article;
   });
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search, 300);
@@ -397,7 +407,7 @@ export function MainPage({ shopDomain, urlSyncActive = true }: MainPageProps) {
 
   const loadDetail = useCallback(async (item: AdminContentListItem) => {
     const qs = new URLSearchParams({ type: contentType, id: item.id });
-    if (contentType === 'article' && item.blog_id) qs.set('blog_id', item.blog_id);
+    if (requiresBlogId(contentType) && item.blog_id) qs.set('blog_id', item.blog_id);
     const r = await fetch(`/api/admin/content-detail?${qs}`, {
       credentials: 'include',
       cache: 'no-store',
@@ -414,7 +424,7 @@ export function MainPage({ shopDomain, urlSyncActive = true }: MainPageProps) {
 
   const loadBlocks = useCallback(async (sel: Selected) => {
     const qs = new URLSearchParams();
-    if (sel.type === 'article' && sel.blog_id) qs.set('blog_id', sel.blog_id);
+    if (requiresBlogId(sel.type) && sel.blog_id) qs.set('blog_id', sel.blog_id);
     const q = qs.toString();
     const r = await fetch(`/api/admin/blocks/${sel.type}/${sel.id}${q ? `?${q}` : ''}`, {
       credentials: 'include',
@@ -592,7 +602,7 @@ export function MainPage({ shopDomain, urlSyncActive = true }: MainPageProps) {
           content_id: selected.id,
           content_title: selected.title,
           content_thumbnail: normalizeHaravanImageUrl(selected.thumbnail) ?? undefined,
-          blog_id: selected.type === 'article' ? selected.blog_id : undefined,
+          blog_id: requiresBlogId(selected.type) ? selected.blog_id : undefined,
           blocks: blocksToSave.map((b, i) => ({
             block_index: i,
             title: b.title,
@@ -948,7 +958,12 @@ export function MainPage({ shopDomain, urlSyncActive = true }: MainPageProps) {
   const liveStorefrontUrl = useMemo(
     () =>
       selected
-        ? buildStorefrontLiveUrl(storefrontBase, selected.type, selected.handle, selected.blog_handle)
+        ? buildStorefrontLiveUrl({
+            storefrontBase,
+            type: selected.type,
+            handle: selected.handle,
+            blogHandle: selected.blog_handle,
+          })
         : null,
     [selected, storefrontBase],
   );
@@ -956,7 +971,10 @@ export function MainPage({ shopDomain, urlSyncActive = true }: MainPageProps) {
   const haravanAdminEditUrl = useMemo(
     () =>
       selected
-        ? buildHaravanAdminEditUrl(shopDomain, selected.type, selected.id, selected.blog_id)
+        ? buildHaravanAdminEditUrl({
+            shopHost: shopDomain,
+            content: { type: selected.type, id: selected.id, blogId: selected.blog_id },
+          })
         : null,
     [shopDomain, selected],
   );
