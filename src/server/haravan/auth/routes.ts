@@ -14,6 +14,7 @@ import { logger } from '../../lib/logger.js';
 import { sendError } from '../../lib/http/sendError.js';
 import { ApiErrorCode } from '../../../shared/constants/apiErrors.js';
 import { ApiRoute } from '../../../shared/constants/apiRoutes.js';
+import { OAUTH_ERROR_PARAM, OAuthErrorCode } from '../../../shared/constants/oauthErrors.js';
 import { emailFromShopInfo } from '../../../shared/lib/shopInfo.js';
 import { normalizeOAuthCallbackBody, OAUTH_CALLBACK_PATHS, oauthCallbackBodyMiddleware } from './callbackBody.js';
 import { getHaravanAuthConfig, missingHaravanEnv, OAUTH_STATE_TTL_MS } from './config.js';
@@ -75,11 +76,14 @@ export async function installHandler(req: Request, res: Response): Promise<void>
 }
 
 // ─── 2. Haravan gọi về sau khi merchant đồng ý ──────────────
-function finishRedirect(req: Request, res: Response, authError?: string): void {
+/** `authError`: mã của app (OAuthErrorCode) hoặc mã chuẩn OAuth Haravan gửi về (vd. access_denied) — chuyển nguyên. */
+function finishRedirect(req: Request, res: Response, authError?: OAuthErrorCode | string): void {
   const cfg = getHaravanAuthConfig();
   const returnSearch = readOAuthReturnSearchFromRequest(req);
   res.clearCookie(HARAVAN_OAUTH_RETURN_COOKIE, { path: '/', secure: cfg.secureCookies });
-  res.redirect(buildPostOAuthRedirectUrl(cfg.appOrigin, returnSearch, authError ? { auth_error: authError } : undefined));
+  res.redirect(
+    buildPostOAuthRedirectUrl(cfg.appOrigin, returnSearch, authError ? { [OAUTH_ERROR_PARAM]: authError } : undefined),
+  );
 }
 
 export async function callbackHandler(req: Request, res: Response): Promise<void> {
@@ -91,7 +95,7 @@ export async function callbackHandler(req: Request, res: Response): Promise<void
     }
     if (!body.code) {
       logger.warn('oauth callback: missing_params', { has_state: Boolean(body.state) });
-      return finishRedirect(req, res, 'missing_params');
+      return finishRedirect(req, res, OAuthErrorCode.MissingParams);
     }
 
     // Haravan không gửi state ở lần cài đầu tiên (từ App Store) → chỉ verify khi có.
@@ -100,12 +104,12 @@ export async function callbackHandler(req: Request, res: Response): Promise<void
       nonce = await consumeOAuthState(body.state);
       if (!nonce) {
         logger.warn('oauth callback: invalid_state', { state_len: body.state.length });
-        return finishRedirect(req, res, 'invalid_state');
+        return finishRedirect(req, res, OAuthErrorCode.InvalidState);
       }
     }
 
     const tokens = await exchangeCode(body.code);
-    if (!tokens) return finishRedirect(req, res, 'token_exchange_failed');
+    if (!tokens) return finishRedirect(req, res, OAuthErrorCode.TokenExchangeFailed);
 
     const who = await resolveIdentity({ tokens, formIdToken: body.id_token, expectedNonce: nonce });
     if (!who.ok) {
@@ -132,7 +136,7 @@ export async function callbackHandler(req: Request, res: Response): Promise<void
       });
     } catch (err) {
       logger.error('oauth callback: session_save_failed', { org_id: identity.orgid, err });
-      return finishRedirect(req, res, 'session_save_failed');
+      return finishRedirect(req, res, OAuthErrorCode.SessionSaveFailed);
     }
 
     setSessionCookie(res, sessionId);
@@ -150,7 +154,7 @@ export async function callbackHandler(req: Request, res: Response): Promise<void
     finishRedirect(req, res);
   } catch (err) {
     logger.error('oauth callback: unexpected error', { err });
-    if (!res.headersSent) finishRedirect(req, res, 'callback_failed');
+    if (!res.headersSent) finishRedirect(req, res, OAuthErrorCode.CallbackFailed);
   }
 }
 

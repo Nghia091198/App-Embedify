@@ -8,6 +8,7 @@ import { APP_INFO } from '@/client/lib/appVersion';
 import { HistoryPage } from '@/client/pages/HistoryPage';
 import { MainPage } from '@/client/pages/MainPage';
 import { AUTH_ME_PATH, buildInstallUrl, getCurrentMerchant, readOAuthError } from '@/client/services/authService';
+import { oauthErrorMessage } from '@/shared/constants/oauthErrors';
 import { WIDGET_DEFAULTS } from '@/shared/lib/widgetDefaults';
 import type { AuthMeResponse } from '@/shared/types/adminApi';
 
@@ -114,7 +115,10 @@ export function App() {
       const installHref = buildInstallUrl(window.location.search);
       return (
         <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-slate-50 px-4">
-          <p className="text-center text-sm text-rose-600">Đăng nhập thất bại: {oauthError}</p>
+          <div className="max-w-md text-center">
+            <p className="text-sm font-medium text-rose-600">{oauthErrorMessage(oauthError)}</p>
+            <p className="mt-1 text-xs text-slate-400">Mã lỗi: {oauthError}</p>
+          </div>
           <a
             href={installHref}
             className="inline-flex items-center gap-2 rounded-lg bg-[#1d9e75] px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"

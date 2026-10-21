@@ -1,12 +1,12 @@
 import { api } from '@/client/lib/apiClient';
 import { ApiRoute } from '@/shared/constants/apiRoutes';
+import { OAUTH_ERROR_PARAM } from '@/shared/constants/oauthErrors';
 import type { AuthMeResponse } from '@/shared/types/adminApi';
 
 /** Phiên đăng nhập merchant (OAuth Haravan). */
 
 export const AUTH_ME_PATH = ApiRoute.AuthMe;
 const AUTH_INSTALL_PATH = ApiRoute.AuthInstall;
-const OAUTH_ERROR_PARAM = 'auth_error';
 
 export function getCurrentMerchant(signal?: AbortSignal) {
   return api.get<AuthMeResponse>(AUTH_ME_PATH, { signal });

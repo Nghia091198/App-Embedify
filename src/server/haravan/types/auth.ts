@@ -1,4 +1,5 @@
 import type { Request } from 'express';
+import type { OAuthErrorCode } from '../../../shared/constants/oauthErrors.js';
 import type { HaravanSessionRow } from '../../db/sessionStore.js';
 
 export type HaravanAuthRequiredKey = 'clientId' | 'clientSecret' | 'redirectUri';
@@ -38,7 +39,7 @@ export interface MerchantIdentity {
   name: string | null;
 }
 
-export type IdentityResult = { ok: true; identity: MerchantIdentity } | { ok: false; error: string };
+export type IdentityResult = { ok: true; identity: MerchantIdentity } | { ok: false; error: OAuthErrorCode };
 
 export interface OAuthCallbackBody {
   code?: string;

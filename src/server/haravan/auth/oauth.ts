@@ -1,6 +1,7 @@
 import { haravanTokenRequest, haravanUserInfo } from '../api/transport.js';
 import { decodeJwtPayload } from './jwt.js';
 import { logger } from '../../lib/logger.js';
+import { OAuthErrorCode } from '../../../shared/constants/oauthErrors.js';
 import type { IdentityResult, RawTokenResponse, TokenSet } from '../types/index.js';
 import { getHaravanAuthConfig, HARAVAN_AUTHORIZE_URL, HARAVAN_SCOPES } from './config.js';
 
@@ -82,7 +83,7 @@ export async function resolveIdentity(input: {
   if (input.expectedNonce) {
     const nonceSource = fromForm ?? fromToken;
     if (nonceSource && String(nonceSource.nonce ?? '') !== input.expectedNonce) {
-      return { ok: false, error: 'nonce_mismatch' };
+      return { ok: false, error: OAuthErrorCode.NonceMismatch };
     }
   }
 
@@ -91,14 +92,14 @@ export async function resolveIdentity(input: {
     const ui = await haravanUserInfo<Record<string, unknown>>(input.tokens.access_token);
     claims = ui.ok ? ui.data : null;
   }
-  if (!claims) return { ok: false, error: 'no_id_token' };
+  if (!claims) return { ok: false, error: OAuthErrorCode.NoIdToken };
 
   const sub = str(claims.sub);
-  if (!sub) return { ok: false, error: 'no_sub' };
+  if (!sub) return { ok: false, error: OAuthErrorCode.NoSub };
 
   if (fromForm?.sub != null && String(fromForm.sub) !== sub) {
     logger.warn('oauth: sub trong form id_token khác sub từ Haravan — từ chối', {});
-    return { ok: false, error: 'identity_mismatch' };
+    return { ok: false, error: OAuthErrorCode.IdentityMismatch };
   }
 
   return {
