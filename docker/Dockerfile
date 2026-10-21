@@ -21,7 +21,7 @@ COPY src ./src
 COPY public ./public
 RUN rm -rf dist node_modules/.vite && \
     node_modules/.bin/vite build && \
-    sed -i '/src="\/src\/app\/index\.tsx"/d' dist/index.html
+    sed -i '/src="\/src\/client\/app\/index\.tsx"/d' dist/index.html
 FROM node:20-bookworm-slim AS runner
 WORKDIR /app
 ENV NODE_ENV=production

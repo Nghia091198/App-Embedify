@@ -1,6 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
-import { logger, type LogContext } from '../lib/logger.js';
-import { resolveRequestId, runWithRequestContext } from '../lib/requestContext.js';
+import { logger, type LogContext } from './lib/logger.js';
+import { resolveRequestId, runWithRequestContext } from './lib/requestContext.js';
 
 type SessionLike = { haravanSession?: { orgid?: string | null } | null };
 

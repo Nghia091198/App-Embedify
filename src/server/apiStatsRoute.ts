@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import type { Request, Response } from 'express';
-import { apiMonitor } from '../lib/http/apiMonitor.js';
+import { apiMonitor } from './lib/http/apiMonitor.js';
 
 /**
  * GET /api/internal/api-stats — xem API outbound đang chạy + thống kê theo endpoint.

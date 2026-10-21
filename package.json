@@ -11,7 +11,7 @@
     "test": "vitest run",
     "restructure": "node scripts/restructure-src.mjs",
     "typecheck:boundaries": "tsc --noEmit -p tsconfig.client.json && tsc --noEmit -p tsconfig.server.json",
-    "resubscribe-shops": "tsx src/scripts/resubscribeAllShops.ts"
+    "resubscribe-shops": "tsx src/server/scripts/resubscribeAllShops.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",
