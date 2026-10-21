@@ -29,6 +29,7 @@ import {
 } from '../db/widgetConfig.js';
 import { loadHaravanSession } from '../haravan/auth/session.js';
 import type { HaravanRequest } from '../haravan/types/index.js';
+import { parseContentType } from '../../shared/constants/contentType.js';
 import { renderBlockHtml } from '../../shared/lib/blockRenderer.js';
 import { resolveWidgetFontFamily } from '../../shared/lib/widgetFont.js';
 import {
@@ -74,10 +75,6 @@ function corsWidgetPublic(_req: Request, res: Response, next: NextFunction): voi
   next();
 }
 
-function parseContentType(s: string): WidgetContentType | null {
-  if (s === 'article' || s === 'page' || s === 'product') return s;
-  return null;
-}
 
 /** Khi `APP_ORIGIN` chưa set trên host (deploy), lấy URL public từ request để iframe `widget-frame.html` vẫn có `src` đúng. */
 function inferPublicAppOrigin(req: Request): string {

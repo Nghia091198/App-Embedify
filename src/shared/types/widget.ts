@@ -1,4 +1,7 @@
-export type WidgetContentType = 'article' | 'page' | 'product';
+import type { ContentType } from '../constants/contentType.js';
+
+/** Alias giữ tương thích — dùng `ContentType` (shared/constants/contentType) cho code mới. */
+export type WidgetContentType = ContentType;
 
 export type BlockPosition = 'start' | `after_p_${number}` | 'end';
 
