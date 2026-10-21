@@ -8,7 +8,7 @@ import {
 import { getSupabaseAdmin } from '../../../db/client.js';
 import { parseWebhookOrgIdFromRequest, webhookBodyDebugKeys } from '../parseWebhookOrgId.js';
 import { approximateLiquidStripHtml } from '../../../../shared/lib/haravanProductDescription.js';
-import { stripAllHaravanWidgetSections } from '../../../../shared/lib/mergeBodyForHaravan.js';
+import { hasHaravanWidgetMarkupInHtml, stripAllHaravanWidgetSections } from '../../../../shared/lib/mergeBodyForHaravan.js';
 import { createOmniClient } from '../../../lib/omni/omniClient.js';
 import type { WidgetContentType } from '../../../../shared/types/widget.js';
 
@@ -33,7 +33,7 @@ async function cleanHaravanContentBody(
     if (!got.ok || !got.data) return;
     const currentBody = String(got.data.body_html ?? '');
 
-    if (!currentBody.includes('<!--wg:') && !currentBody.includes('wg-block-placeholder')) {
+    if (!hasHaravanWidgetMarkupInHtml(currentBody)) {
       return;
     }
 

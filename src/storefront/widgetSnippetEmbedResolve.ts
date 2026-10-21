@@ -1,3 +1,4 @@
+import { EMBED_CLASS, EMBED_DATA_ATTR } from '../shared/constants/embedContract.js';
 import {
   decodeHaravanWidgetEmbedPayload,
   WG_EMBED_COMMENT_PREFIX,
@@ -75,8 +76,8 @@ export function findPlaceholderAfterComment(comment: Comment): Element | null {
   while (node && steps < max) {
     if (node.nodeType === Node.ELEMENT_NODE) {
       const el = node as Element;
-      if (el.classList.contains('wg-block-placeholder')) return el;
-      if (el.classList.contains('wg-editor-caret')) {
+      if (el.classList.contains(EMBED_CLASS.PLACEHOLDER)) return el;
+      if (el.classList.contains(EMBED_CLASS.EDITOR_CARET)) {
         node = node.nextSibling;
         steps += 1;
         continue;
@@ -102,16 +103,16 @@ export function readPlaceholderInjectConfig(
   placeholder: Element,
   root: ParentNode = placeholder.ownerDocument?.documentElement ?? placeholder,
 ): PlaceholderInjectConfigResult {
-  const app0 = (placeholder.getAttribute('data-wg-app') || '').trim();
+  const app0 = (placeholder.getAttribute(EMBED_DATA_ATTR.APP) || '').trim();
   if (app0) {
     return {
       ok: true,
-      blockIndex: placeholder.getAttribute('data-wg-block') || '0',
+      blockIndex: placeholder.getAttribute(EMBED_DATA_ATTR.BLOCK_INDEX) || '0',
       app: app0.replace(/\/$/, ''),
-      ct: placeholder.getAttribute('data-wg-ct') || '',
-      cid: placeholder.getAttribute('data-wg-cid') || '',
-      org: placeholder.getAttribute('data-wg-org') || '',
-      bid: placeholder.getAttribute('data-wg-bid') || '',
+      ct: placeholder.getAttribute(EMBED_DATA_ATTR.CONTENT_TYPE) || '',
+      cid: placeholder.getAttribute(EMBED_DATA_ATTR.CONTENT_ID) || '',
+      org: placeholder.getAttribute(EMBED_DATA_ATTR.ORG) || '',
+      bid: placeholder.getAttribute(EMBED_DATA_ATTR.BLOG_ID) || '',
     };
   }
   const walked = findEmbedConfigWalkingBack(placeholder, root);

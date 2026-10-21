@@ -1,19 +1,23 @@
+import { EMBED_MARKER } from '../constants/embedContract.js';
 import { approximateLiquidStripHtml, stripDescCheckMarkup } from './haravanProductDescription.js';
+import { escapeRegExp } from './regex.js';
 
-const WG_IFRAME_SECTION_RE =
-  /<!--wg:iframe-widget(?::\d+)?-->[\s\S]*?<!--\/wg:iframe-widget(?::\d+)?-->/gi;
+const IFRAME_MARKER = escapeRegExp(EMBED_MARKER.IFRAME_WIDGET);
+const WG_IFRAME_SECTION_SOURCE = `<!--${IFRAME_MARKER}(?::\\d+)?-->[\\s\\S]*?<!--/${IFRAME_MARKER}(?::\\d+)?-->`;
+const IFRAME_MARKER_PRESENT_RE = new RegExp(`<!--${IFRAME_MARKER}`, 'i');
+const STARTS_WITH_IFRAME_MARKER_RE = new RegExp(`^<!--${IFRAME_MARKER}`, 'i');
 
 /**
  * Gỡ đoạn mô tả merchant lặp lại ngay sau widget (body_html = desc + widget + desc đầu).
  */
 export function collapseDuplicateMerchantTailAfterWidgets(html: string): string {
   const src = html ?? '';
-  if (!/<!--wg:iframe-widget/i.test(src)) return src.trimEnd();
+  if (!IFRAME_MARKER_PRESENT_RE.test(src)) return src.trimEnd();
 
   const tokens: string[] = [];
   let last = 0;
   let m: RegExpExecArray | null;
-  const re = new RegExp(WG_IFRAME_SECTION_RE.source, 'gi');
+  const re = new RegExp(WG_IFRAME_SECTION_SOURCE, 'gi');
   while ((m = re.exec(src)) !== null) {
     if (m.index > last) tokens.push(src.slice(last, m.index));
     tokens.push(m[0]);
@@ -24,7 +28,7 @@ export function collapseDuplicateMerchantTailAfterWidgets(html: string): string 
   let out = '';
   let seenWidget = false;
   for (const token of tokens) {
-    if (/^<!--wg:iframe-widget/i.test(token)) {
+    if (STARTS_WITH_IFRAME_MARKER_RE.test(token)) {
       out += token;
       seenWidget = true;
       continue;

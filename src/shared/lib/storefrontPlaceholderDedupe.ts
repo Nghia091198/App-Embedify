@@ -1,3 +1,10 @@
+import { EMBED_MARKER } from '../constants/embedContract.js';
+import { escapeRegExp } from './regex.js';
+
+const EMBED_V1_PAYLOAD_SOURCE = `${escapeRegExp(EMBED_MARKER.EMBED_V1_PREFIX)}([A-Za-z0-9_-]+)`;
+const IFRAME_MARKER = escapeRegExp(EMBED_MARKER.IFRAME_WIDGET);
+const NUMBERED_SECTION_SOURCE = `<!--${IFRAME_MARKER}:(\\d+)-->[\\s\\S]*?<!--/${IFRAME_MARKER}:\\1-->\\s*`;
+
 /** Khóa dedupe placeholder / iframe — cùng org+ct+cid+bi. */
 export function widgetEmbedConfigKey(parts: {
   org: string;
@@ -10,7 +17,7 @@ export function widgetEmbedConfigKey(parts: {
 
 /** Đếm payload embed duy nhất trong HTML (Haravan có thể strip comment trong DOM). */
 export function countUniqueEmbedPayloadsInHtml(html: string): number {
-  const re = /wg:embed:v1:([A-Za-z0-9_-]+)/g;
+  const re = new RegExp(EMBED_V1_PAYLOAD_SOURCE, 'g');
   const seen = new Set<string>();
   let m: RegExpExecArray | null;
   while ((m = re.exec(html)) !== null) {
@@ -46,12 +53,9 @@ export function pickOrphanPlaceholderIndices(totalVisible: number, maxKeep: numb
 /** `wg:iframe-widget:N` — index trùng trong HTML. */
 export function dedupeIframeWidgetIndexMarkersInHtml(html: string): string {
   const seen = new Set<string>();
-  return html.replace(
-    /<!--wg:iframe-widget:(\d+)-->[\s\S]*?<!--\/wg:iframe-widget:\1-->\s*/g,
-    (full, idx: string) => {
-      if (seen.has(idx)) return '';
-      seen.add(idx);
-      return full;
-    },
-  );
+  return html.replace(new RegExp(NUMBERED_SECTION_SOURCE, 'g'), (full: string, idx: string) => {
+    if (seen.has(idx)) return '';
+    seen.add(idx);
+    return full;
+  });
 }

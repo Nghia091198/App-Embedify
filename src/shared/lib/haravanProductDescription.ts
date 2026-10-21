@@ -6,25 +6,35 @@
  * Một số theme còn bọc ngoài: if product.description != blank … else "Chưa có mô tả".
  * HTML chỉ widget (comment, img, ZWSP) có thể bị coi là blank dù block vẫn render qua body_html.
  */
+import {
+  commentClose,
+  commentOpen,
+  EMBED_CLASS,
+  EMBED_COMMENT_START,
+  EMBED_DATA_ATTR,
+  EMBED_MARKER,
+} from '../constants/embedContract.js';
+import { escapeRegExp } from './regex.js';
 
-export const WG_DESC_CHECK_START = '<!--wg:desc-check-->';
-export const WG_DESC_CHECK_END = '<!--/wg:desc-check-->';
+export const WG_DESC_CHECK_START = commentOpen(EMBED_MARKER.DESC_CHECK);
+export const WG_DESC_CHECK_END = commentClose(EMBED_MARKER.DESC_CHECK);
 
 /**
  * Ký tự `.` ẩn — pass `!= blank` (có HTML) và `strip_html` (còn text).
  * Không dùng ZWSP đơn thuần (Haravan có thể coi là blank).
  */
 export const WG_DESC_CHECK_MARKUP =
-  `${WG_DESC_CHECK_START}<p class="wg-desc-check" aria-hidden="true" data-wg-desc-check="1" ` +
+  `${WG_DESC_CHECK_START}<p class="${EMBED_CLASS.DESC_CHECK}" aria-hidden="true" ${EMBED_DATA_ATTR.DESC_CHECK}="1" ` +
   `style="margin:0;padding:0;font-size:0;line-height:0;height:0;overflow:hidden;opacity:0;color:transparent">.</p>` +
   `${WG_DESC_CHECK_END}`;
 
+const DESC_CHECK_BLOCK_RE = new RegExp(
+  `${escapeRegExp(WG_DESC_CHECK_START)}[\\s\\S]*?${escapeRegExp(WG_DESC_CHECK_END)}\\s*`,
+  'g',
+);
+
 export function stripDescCheckMarkup(html: string): string {
-  const re = new RegExp(
-    `${WG_DESC_CHECK_START.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[\\s\\S]*?${WG_DESC_CHECK_END.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*`,
-    'g',
-  );
-  return html.replace(re, '').trimEnd();
+  return html.replace(DESC_CHECK_BLOCK_RE, '').trimEnd();
 }
 
 /** Xấp xỉ Liquid `strip_html` (Haravan/Shopify) — dùng test & kiểm tra merchant text. */
@@ -57,9 +67,9 @@ export function buildHaravanProductBodyPlain(mergedHtml: string): string | null 
   // (nhiều theme có thể dùng cả body_html và body_plain ở các vùng khác nhau).
   if (merchant.length > 0) return null;
   const hasWidget =
-    mergedHtml.includes('wg-block-placeholder') ||
-    mergedHtml.includes('<!--wg:') ||
-    mergedHtml.includes('wg:widget-blocks');
+    mergedHtml.includes(EMBED_CLASS.PLACEHOLDER) ||
+    mergedHtml.includes(EMBED_COMMENT_START) ||
+    mergedHtml.includes(EMBED_MARKER.WIDGET_BLOCKS);
   if (!hasWidget) return null;
   return '.';
 }

@@ -1,18 +1,25 @@
 import type { WidgetContentType } from '../types/widget.js';
+import {
+  EMBED_CLASS,
+  EMBED_DATA_ATTR,
+  EMBED_MARKER,
+  iframeWidgetEnd,
+  iframeWidgetStart,
+} from '../constants/embedContract.js';
 import { base64UrlToUtf8, utf8ToBase64Url } from './base64url.js';
 
 /** Comment ngay sau `<!--wg:iframe-widget:N-->` — Haravan thường giữ comment khi strip `data-*` trên phần tử. */
-export const WG_EMBED_COMMENT_PREFIX = 'wg:embed:v1:';
+export const WG_EMBED_COMMENT_PREFIX = EMBED_MARKER.EMBED_V1_PREFIX;
 
 /**
  * `<p>` editable trước/sau block — tách dòng với đoạn văn, tránh text đè lên skin.
  * Snippet storefront gỡ `.wg-editor-caret` sau khi thay iframe.
  */
 export const WG_EDITOR_CARET_BEFORE_PLACEHOLDER =
-  '<p class="wg-editor-caret wg-editor-caret--before" data-mce-bogus="1"><br data-mce-bogus="1" /></p>';
+  `<p class="${EMBED_CLASS.EDITOR_CARET} ${EMBED_CLASS.EDITOR_CARET}--before" data-mce-bogus="1"><br data-mce-bogus="1" /></p>`;
 
 export const WG_EDITOR_CARET_AFTER_PLACEHOLDER =
-  '<p class="wg-editor-caret wg-editor-caret--after" data-mce-bogus="1"><br data-mce-bogus="1" /></p>';
+  `<p class="${EMBED_CLASS.EDITOR_CARET} ${EMBED_CLASS.EDITOR_CARET}--after" data-mce-bogus="1"><br data-mce-bogus="1" /></p>`;
 
 export type HaravanWidgetEmbedPayloadV1 = {
   v: 1;
@@ -137,13 +144,13 @@ export function buildHaravanWidgetPlaceholderMarkup(
   });
 
   const dataAttrs = [
-    `data-wg-block="${blockIndex}"`,
-    `data-wg-app="${escapeHtmlAttr(baseUrl)}"`,
-    `data-wg-ct="${escapeHtmlAttr(contentType)}"`,
-    `data-wg-cid="${escapeHtmlAttr(contentId)}"`,
-    `data-wg-org="${escapeHtmlAttr(orgId)}"`,
+    `${EMBED_DATA_ATTR.BLOCK_INDEX}="${blockIndex}"`,
+    `${EMBED_DATA_ATTR.APP}="${escapeHtmlAttr(baseUrl)}"`,
+    `${EMBED_DATA_ATTR.CONTENT_TYPE}="${escapeHtmlAttr(contentType)}"`,
+    `${EMBED_DATA_ATTR.CONTENT_ID}="${escapeHtmlAttr(contentId)}"`,
+    `${EMBED_DATA_ATTR.ORG}="${escapeHtmlAttr(orgId)}"`,
     contentType === 'article' && blogId?.trim()
-      ? `data-wg-bid="${escapeHtmlAttr(blogId.trim())}"`
+      ? `${EMBED_DATA_ATTR.BLOG_ID}="${escapeHtmlAttr(blogId.trim())}"`
       : '',
   ]
     .filter(Boolean)
@@ -154,15 +161,15 @@ export function buildHaravanWidgetPlaceholderMarkup(
   const svgSrc = buildWidgetPlaceholderSvgDataUri(label, subtitle);
 
   const img =
-    `<img class="wg-block-placeholder wg-ph-skin mceItemNoResize" ${dataAttrs} ` +
+    `<img class="${EMBED_CLASS.PLACEHOLDER} ${EMBED_CLASS.PLACEHOLDER_SKIN} mceItemNoResize" ${dataAttrs} ` +
     `src="${svgSrc}" alt="${ariaLabel}" width="600" height="72" ` +
     `data-mce-resize="false" ` +
     `style="display:block;clear:both;width:100%;max-width:640px;height:auto;margin:0;border:0;vertical-align:top;" />`;
 
-  const startTag = `<!--wg:iframe-widget:${blockIndex}-->`;
-  const endTag = `<!--/wg:iframe-widget:${blockIndex}-->`;
+  const startTag = iframeWidgetStart(blockIndex);
+  const endTag = iframeWidgetEnd(blockIndex);
   const slot =
-    `<div class="wg-widget-embed" contenteditable="false" ` +
+    `<div class="${EMBED_CLASS.EMBED_SLOT}" contenteditable="false" ` +
     `style="display:block;clear:both;width:100%;max-width:640px;margin:12px 0;">` +
     img +
     `</div>`;

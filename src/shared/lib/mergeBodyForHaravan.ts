@@ -10,20 +10,46 @@ import { dedupeHaravanIframeWidgetSections } from './haravanIframeWidgetDedupe.j
 import { renderBlockHtml } from './blockRenderer.js';
 import { buildHaravanWidgetPlaceholderMarkup } from './haravanWidgetPlaceholder.js';
 import type { WidgetBlockRow, WidgetContentType, WidgetPublicRenderFlags } from '../types/widget.js';
+import { commentClose, commentOpen, EMBED_CLASS, EMBED_MARKER } from '../constants/embedContract.js';
+import { escapeRegExp } from './regex.js';
 
 /** HTML tĩnh (markup card/grid/slider) — Haravan lưu trong body. */
-export const WG_WIDGET_START = '<!--wg:widget-blocks-->';
-export const WG_WIDGET_END = '<!--/wg:widget-blocks-->';
+export const WG_WIDGET_START = commentOpen(EMBED_MARKER.WIDGET_BLOCKS);
+export const WG_WIDGET_END = commentClose(EMBED_MARKER.WIDGET_BLOCKS);
 
 /** Iframe tới app: load CSS/JS (Swiper) + render block qua API — chạy độc lập với theme. */
-export const WG_IFRAME_START = '<!--wg:iframe-widget-->';
-export const WG_IFRAME_END = '<!--/wg:iframe-widget-->';
+export const WG_IFRAME_START = commentOpen(EMBED_MARKER.IFRAME_WIDGET);
+export const WG_IFRAME_END = commentClose(EMBED_MARKER.IFRAME_WIDGET);
+
+const IFRAME_MARKER = escapeRegExp(EMBED_MARKER.IFRAME_WIDGET);
+const STATIC_BLOCK = escapeRegExp(EMBED_CLASS.STATIC_BLOCK);
+const STATIC_BLOCK_CLASS_ATTR = `class="${STATIC_BLOCK} ${STATIC_BLOCK}--(?:grid|slider)`;
+
+/** `<!--wg:iframe-widget:N-->…<!--/wg:iframe-widget:N-->` */
+const IFRAME_SECTION_NUMBERED_RE = new RegExp(
+  `<!--${IFRAME_MARKER}:\\d+-->[\\s\\S]*?<!--/${IFRAME_MARKER}:\\d+-->\\s*`,
+  'g',
+);
+/** Format cũ `<!--wg:iframe-widget-->` và format lỗi có hậu tố `:N` nằm NGOÀI comment. */
+const IFRAME_SECTION_LEGACY_RE = new RegExp(
+  `<!--${IFRAME_MARKER}-->(?::\\d+)?[\\s\\S]*?<!--/${IFRAME_MARKER}-->(?::\\d+)?\\s*`,
+  'g',
+);
+const IFRAME_MARKER_PRESENT_RE = new RegExp(`<!--${IFRAME_MARKER}`, 'i');
+const STATIC_BLOCK_OPEN_TAG_RE = new RegExp(`<div ${STATIC_BLOCK_CLASS_ATTR}"`, 'i');
+
+const APP_MARKUP_PATTERNS: readonly RegExp[] = [
+  IFRAME_MARKER_PRESENT_RE,
+  new RegExp(escapeRegExp(WG_WIDGET_START), 'i'),
+  new RegExp(`<!--${escapeRegExp(EMBED_MARKER.EMBED_V1_PREFIX)}`, 'i'),
+  new RegExp(escapeRegExp(EMBED_CLASS.PLACEHOLDER), 'i'),
+  new RegExp(escapeRegExp(EMBED_CLASS.EMBED_SLOT), 'i'),
+  new RegExp(STATIC_BLOCK_CLASS_ATTR, 'i'),
+  new RegExp(escapeRegExp(commentOpen(EMBED_MARKER.DESC_CHECK)), 'i'),
+];
 
 function stripByMarkers(html: string, start: string, end: string): string {
-  const re = new RegExp(
-    `${start.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[\\s\\S]*?${end.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*`,
-    'g',
-  );
+  const re = new RegExp(`${escapeRegExp(start)}[\\s\\S]*?${escapeRegExp(end)}\\s*`, 'g');
   return html.replace(re, '').trimEnd();
 }
 
@@ -69,10 +95,8 @@ export function stripIframeWidgetSection(html: string): string {
    *   3. New: `<!--wg:iframe-widget:N-->...<!--/wg:iframe-widget:N-->` (có thể có dòng `<!--wg:embed:v1:…-->`)
    */
   let out = html ?? '';
-  // Format 3 (new)
-  out = out.replace(/<!--wg:iframe-widget:\d+-->[\s\S]*?<!--\/wg:iframe-widget:\d+-->\s*/g, '');
-  // Format 1 + 2 (old + bug)
-  out = out.replace(/<!--wg:iframe-widget-->(?::\d+)?[\s\S]*?<!--\/wg:iframe-widget-->(?::\d+)?\s*/g, '');
+  out = out.replace(IFRAME_SECTION_NUMBERED_RE, '');
+  out = out.replace(IFRAME_SECTION_LEGACY_RE, '');
   return out.trimEnd();
 }
 
@@ -80,15 +104,7 @@ export function stripIframeWidgetSection(html: string): string {
 export function hasHaravanWidgetMarkupInHtml(html: string): boolean {
   const s = html ?? '';
   if (!s.trim()) return false;
-  return (
-    /<!--wg:iframe-widget/i.test(s) ||
-    /<!--wg:widget-blocks-->/i.test(s) ||
-    /<!--wg:embed:v1:/i.test(s) ||
-    /wg-block-placeholder/i.test(s) ||
-    /wg-widget-embed/i.test(s) ||
-    /class="wg-block wg-block--(?:grid|slider)/i.test(s) ||
-    /<!--wg:desc-check-->/i.test(s)
-  );
+  return APP_MARKUP_PATTERNS.some((re) => re.test(s));
 }
 
 /** Xóa cả hai vùng do lần push trước (tĩnh + iframe) + anchor strip_html. */
@@ -105,12 +121,12 @@ export function stripAllHaravanWidgetSections(html: string): string {
  */
 /** @param force — khi merge iframe: gỡ `.wg-block` tĩnh dù marker iframe đã bị strip trước đó. */
 export function stripInlineStaticWgBlocks(html: string, force = false): string {
-  if (!force && !/<!--wg:iframe-widget/i.test(html)) return html;
+  if (!force && !IFRAME_MARKER_PRESENT_RE.test(html)) return html;
   let out = html ?? '';
   let pos = 0;
   const ranges: Array<{ start: number; end: number }> = [];
   while (pos < out.length) {
-    const rel = out.slice(pos).search(/<div class="wg-block wg-block--(?:grid|slider)"/i);
+    const rel = out.slice(pos).search(STATIC_BLOCK_OPEN_TAG_RE);
     if (rel === -1) break;
     const start = pos + rel;
     const tagEnd = out.indexOf('>', start);
