@@ -10,38 +10,19 @@ import type {
   WidgetContentType,
   WidgetPublicRenderFlags,
 } from '../types/widget.js';
-import { buildHaravanProductBodyPlain } from './haravanProductDescription.js';
+import {
+  approximateLiquidStripHtml,
+  resolveHaravanProductBodyPlainForPut,
+  stripDescCheckMarkup,
+} from './haravanProductDescription.js';
+import { haravanJson, haravanUserInfo } from './http/haravanClient.js';
+import { logger } from './logger.js';
 import { mergeHaravanBodyWithStaticBlocksAndWidgetFrame } from './mergeBodyForHaravan.js';
+import { createOmniClient } from './omni/omniClient.js';
+import { isHaravanServiceEmail } from './shopInfo.js';
 
-const API = 'https://apis.haravan.com';
-
-export async function haravanJson<T>(
-  path: string,
-  accessToken: string,
-  init?: RequestInit,
-): Promise<{ ok: boolean; status: number; data: T | null; rawText: string }> {
-  const res = await fetch(`${API}${path}`, {
-    ...init,
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-      ...(init?.headers ?? {}),
-    },
-  });
-  const text = await res.text();
-  let data: T | null = null;
-  try {
-    data = text ? (JSON.parse(text) as T) : null;
-  } catch {
-    data = null;
-  }
-  return { ok: res.ok, status: res.status, data, rawText: text };
-}
-
-function haravanErrorHint(rawText: string, status: number): string {
-  const t = rawText.replace(/\s+/g, ' ').trim().slice(0, 400);
-  return t || `http_${status}`;
-}
+/** Re-export để các module đang `import { haravanJson } from './haravanApi.js'` không phải đổi. */
+export { haravanJson };
 
 function toNumber(v: unknown): number | null {
   if (v == null || v === '') return null;
@@ -226,7 +207,7 @@ export function productAdminJsonToSnapshot(p: any): ProductSnapshot {
 }
 
 /** Ảnh đại diện từ object list Haravan (article / page / …). */
-function pickHaravanListImage(row: unknown): string | null {
+export function pickHaravanListImage(row: unknown): string | null {
   if (row == null || typeof row !== 'object') return null;
   const r = row as Record<string, unknown>;
   const img = r.image;
@@ -471,6 +452,32 @@ export async function fetchProductSnapshotsByIds(
   return out;
 }
 
+function waitHaravanMs(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+/**
+ * Gọi Haravan lấy snapshot — retry khi API trả thiếu id (race / rate limit nhẹ).
+ */
+export async function fetchProductSnapshotsByIdsWithRetry(
+  accessToken: string,
+  ids: string[],
+  opts?: { attempts?: number; baseDelayMs?: number },
+): Promise<ProductSnapshot[]> {
+  const uniq = [...new Set(ids.map(String))].filter(Boolean);
+  if (uniq.length === 0) return [];
+  const attempts = opts?.attempts ?? 3;
+  const baseDelayMs = opts?.baseDelayMs ?? 350;
+  const merged = new Map<string, ProductSnapshot>();
+  for (let i = 0; i < attempts; i++) {
+    const batch = await fetchProductSnapshotsByIds(accessToken, uniq);
+    for (const s of batch) merged.set(String(s.id), s);
+    if (merged.size >= uniq.length) return [...merged.values()];
+    if (i < attempts - 1) await waitHaravanMs(baseDelayMs * (i + 1));
+  }
+  return [...merged.values()];
+}
+
 /** Refresh snapshots cũ thành full snapshot (đọc admin product detail). */
 export async function enrichSnapshots(
   accessToken: string,
@@ -689,6 +696,61 @@ export async function getShopDomain(accessToken: string): Promise<string | null>
   return s || null;
 }
 
+/** Email liên hệ cửa hàng (Settings → General). */
+export async function getShopContactEmail(accessToken: string): Promise<string | null> {
+  const { ok, data } = await haravanJson<{ shop?: { email?: string } }>('/com/shop.json', accessToken);
+  if (!ok || !data?.shop?.email) return null;
+  const e = String(data.shop.email).trim();
+  return e || null;
+}
+
+function normalizePersonEmail(raw: unknown): string | null {
+  if (raw == null) return null;
+  const e = String(raw).trim();
+  if (!e || isHaravanServiceEmail(e)) return null;
+  return e;
+}
+
+/** Email nhân viên / người cấp quyền OAuth — không dùng email cửa hàng. */
+export async function getHaravanOperatorEmail(
+  accessToken: string,
+  hints?: { sub?: string | null; claimEmail?: string | null },
+): Promise<string | null> {
+  const fromClaim = normalizePersonEmail(hints?.claimEmail);
+  if (fromClaim) return fromClaim;
+
+  const ui = await haravanUserInfo<{ email?: string }>(accessToken);
+  if (ui.ok) {
+    const fromUi = normalizePersonEmail(ui.data?.email);
+    if (fromUi) return fromUi;
+  }
+
+  const sub = hints?.sub?.trim() ?? '';
+  if (/^\d+$/.test(sub)) {
+    const { ok, data } = await haravanJson<{ user?: { email?: string } }>(
+      `/com/users/${sub}.json`,
+      accessToken,
+    );
+    const fromUser = normalizePersonEmail(data?.user?.email);
+    if (ok && fromUser) return fromUser;
+  }
+
+  const { ok, data } = await haravanJson<{
+    users?: Array<{ email?: string; account_owner?: boolean }>;
+  }>('/com/users.json', accessToken);
+  if (ok && data?.users?.length) {
+    const owner = data.users.find((u) => u.account_owner);
+    const fromOwner = normalizePersonEmail(owner?.email);
+    if (fromOwner) return fromOwner;
+    for (const u of data.users) {
+      const e = normalizePersonEmail(u.email);
+      if (e) return e;
+    }
+  }
+
+  return null;
+}
+
 /**
  * Đẩy block lên Haravan: có APP_ORIGIN → body chứa `<div class="wg-block-placeholder">` (snippet thay bằng iframe); không có → HTML tĩnh (wg:widget-blocks).
  */
@@ -702,88 +764,39 @@ export async function pushWidgetBlocksToHaravanBody(
   embed: { appOrigin: string; orgId: string },
 ): Promise<{ ok: boolean; message?: string }> {
   try {
-    if (type === 'page') {
-      const r = await haravanJson<{ page?: Record<string, unknown> }>(`/web/pages/${id}.json`, accessToken);
-      if (!r.ok || !r.data?.page) {
-        return { ok: false, message: `get_page_failed:${r.status}:${haravanErrorHint(r.rawText, r.status)}` };
-      }
-      const page = r.data.page;
-      const merged = mergeHaravanBodyWithStaticBlocksAndWidgetFrame(String(page.body_html ?? ''), blocks, {
-        flags,
-        appOrigin: embed.appOrigin,
-        orgId: embed.orgId,
-        contentType: type,
-        contentId: id,
-      });
-      const put = await haravanJson(`/web/pages/${id}.json`, accessToken, {
-        method: 'PUT',
-        body: JSON.stringify({ page: { ...page, body_html: merged } }),
-      });
-      if (!put.ok) {
-        return { ok: false, message: `put_page_failed:${put.status}:${haravanErrorHint(put.rawText, put.status)}` };
-      }
-      return { ok: true };
+    const omni = createOmniClient(accessToken);
+    const got = await omni.content.get(type, id, blogId);
+    if (!got.ok || !got.data) {
+      if (got.error === 'invalid_input') return { ok: false, message: got.hint };
+      return { ok: false, message: `get_${type}_failed:${got.status}:${got.hint}` };
     }
-    if (type === 'article') {
-      if (!blogId) return { ok: false, message: 'blog_id_required' };
-      const r = await haravanJson<{ article?: Record<string, unknown> }>(
-        `/web/blogs/${blogId}/articles/${id}.json`,
-        accessToken,
-      );
-      if (!r.ok || !r.data?.article) {
-        return { ok: false, message: `get_article_failed:${r.status}:${haravanErrorHint(r.rawText, r.status)}` };
-      }
-      const a = r.data.article;
-      const merged = mergeHaravanBodyWithStaticBlocksAndWidgetFrame(String(a.body_html ?? ''), blocks, {
-        flags,
-        appOrigin: embed.appOrigin,
-        orgId: embed.orgId,
-        contentType: type,
-        contentId: id,
-        blogId,
-      });
-      const put = await haravanJson(`/web/blogs/${blogId}/articles/${id}.json`, accessToken, {
-        method: 'PUT',
-        body: JSON.stringify({ article: { ...a, body_html: merged } }),
-      });
-      if (!put.ok) {
-        return { ok: false, message: `put_article_failed:${put.status}:${haravanErrorHint(put.rawText, put.status)}` };
-      }
-      return { ok: true };
-    }
+    const entity = got.data;
+    const merged = mergeHaravanBodyWithStaticBlocksAndWidgetFrame(String(entity.body_html ?? ''), blocks, {
+      flags,
+      appOrigin: embed.appOrigin,
+      orgId: embed.orgId,
+      contentType: type,
+      contentId: id,
+      ...(type === 'article' ? { blogId } : {}),
+    });
+
+    const payload: Record<string, unknown> = { ...entity, body_html: merged };
     if (type === 'product') {
-      const r = await haravanJson<{ product?: Record<string, unknown> }>(`/com/products/${id}.json`, accessToken);
-      if (!r.ok || !r.data?.product) {
-        return { ok: false, message: `get_product_failed:${r.status}:${haravanErrorHint(r.rawText, r.status)}` };
+      // Body chỉ còn widget (không còn text của merchant) → Haravan cần body_plain để không báo mô tả rỗng.
+      const existingBodyPlain = typeof entity.body_plain === 'string' ? entity.body_plain : null;
+      const merchantTextInMerged = approximateLiquidStripHtml(stripDescCheckMarkup(merged));
+      if (merchantTextInMerged.length === 0) {
+        payload.body_plain = resolveHaravanProductBodyPlainForPut(merged, existingBodyPlain);
       }
-      const p = r.data.product;
-      const merged = mergeHaravanBodyWithStaticBlocksAndWidgetFrame(String(p.body_html ?? ''), blocks, {
-        flags,
-        appOrigin: embed.appOrigin,
-        orgId: embed.orgId,
-        contentType: type,
-        contentId: id,
-      });
-      const bodyPlain = buildHaravanProductBodyPlain(merged);
-      const put = await haravanJson(`/com/products/${id}.json`, accessToken, {
-        method: 'PUT',
-        body: JSON.stringify({
-          product: {
-            ...p,
-            body_html: merged,
-            ...(bodyPlain != null ? { body_plain: bodyPlain } : {}),
-          },
-        }),
-      });
-      if (!put.ok) {
-        return { ok: false, message: `put_product_failed:${put.status}:${haravanErrorHint(put.rawText, put.status)}` };
-      }
-      return { ok: true };
     }
-  } catch {
+
+    const put = await omni.content.update(type, id, blogId, payload);
+    if (!put.ok) return { ok: false, message: `put_${type}_failed:${put.status}:${put.hint}` };
+    return { ok: true };
+  } catch (err) {
+    logger.error('push widget blocks to haravan failed', { content_type: type, content_id: id, err });
     return { ok: false, message: 'exception' };
   }
-  return { ok: false, message: 'unsupported' };
 }
 
 export async function createScriptTag(accessToken: string, src: string): Promise<boolean> {

@@ -1,6 +1,12 @@
 import crypto from 'node:crypto';
 import type { Request, Response } from 'express';
 import { saveOAuthState } from '../../db/sessionStore.js';
+import {
+  buildOAuthReturnSearchFromQuery,
+  HARAVAN_OAUTH_RETURN_COOKIE,
+  oauthReturnCookieOptions,
+  oauthReturnCookieValue,
+} from '../../lib/haravanOAuthReturn.js';
 
 export const HARAVAN_SCOPES =
   'openid profile address email phone org userinfo grant_service web.write_contents web.read_contents com.write_products com.read_products com.read_shop web.write_script_tags web.read_script_tags wh_api';
@@ -25,6 +31,16 @@ export async function installHandler(req: Request, res: Response): Promise<void>
     u.searchParams.set('state', state);
     u.searchParams.set('nonce', nonce);
     if (typeof req.query.orgid === 'string') u.searchParams.set('orgid', req.query.orgid);
+
+    const returnSearch = buildOAuthReturnSearchFromQuery(req.query);
+    if (returnSearch) {
+      const secure = process.env.NODE_ENV === 'production';
+      res.cookie(HARAVAN_OAUTH_RETURN_COOKIE, oauthReturnCookieValue(returnSearch), {
+        ...oauthReturnCookieOptions,
+        secure,
+      });
+    }
+
     res.redirect(u.toString());
   } catch {
     res.status(500).type('text/plain').send('oauth_state_error');

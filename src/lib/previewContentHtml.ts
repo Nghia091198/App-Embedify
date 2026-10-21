@@ -139,7 +139,7 @@ export function buildContentPreviewHtml(
     });
     const wrapper = document.createElement('div');
     wrapper.className =
-      'wg-admin-preview-slot my-4 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm';
+      'wg-admin-preview-slot overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm';
     if (activeId != null && b.id === activeId) {
       wrapper.classList.add('ring-1', 'ring-[#1d9e75]/25');
     }

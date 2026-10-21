@@ -53,13 +53,35 @@ export function approximateHaravanDescriptionIsBlank(html: string): boolean {
  */
 export function buildHaravanProductBodyPlain(mergedHtml: string): string | null {
   const merchant = approximateLiquidStripHtml(stripDescCheckMarkup(mergedHtml));
-  if (merchant.length > 0) return merchant.slice(0, 32000);
+  // Chỉ set body_plain khi body gần như "widget-only" để tránh theme render trùng nội dung
+  // (nhiều theme có thể dùng cả body_html và body_plain ở các vùng khác nhau).
+  if (merchant.length > 0) return null;
   const hasWidget =
     mergedHtml.includes('wg-block-placeholder') ||
     mergedHtml.includes('<!--wg:') ||
     mergedHtml.includes('wg:widget-blocks');
   if (!hasWidget) return null;
   return '.';
+}
+
+/**
+ * Giá trị `body_plain` gửi lên Haravan khi PUT product.
+ *
+ * RULE:
+ * - Widget-only (không có merchant text) → '.' để theme pass blank/strip_html check
+ * - Có merchant text trong body_html → KHÔNG thay đổi body_plain
+ *   Lý do: một số theme render body_plain ở vùng khác (meta desc, tab phụ, rich snippet).
+ *   Set '' có thể gây blank ở vùng đó, KHÔNG fix được dup vì theme đọc body_html riêng.
+ *   Việc dedupe dup trong body_html đã được xử lý ở mergeHaravanBodyWithStaticBlocksAndWidgetFrame.
+ * - Không có widget và không có merchant → giữ nguyên existingBodyPlain
+ */
+export function resolveHaravanProductBodyPlainForPut(
+  mergedHtml: string,
+  existingBodyPlain?: string | null,
+): string {
+  const widgetOnly = buildHaravanProductBodyPlain(mergedHtml);
+  if (widgetOnly != null) return widgetOnly;
+  return typeof existingBodyPlain === 'string' ? existingBodyPlain : '';
 }
 
 /**

@@ -25,7 +25,7 @@ export function buildHaravanAdminEditUrl(
     return `${base}${ADMIN_ONLINE_STORE}/pages/${contentId}`;
   }
   if (contentType === 'product') {
-    return `${base}${ADMIN_ONLINE_STORE}/products/${contentId}`;
+    return `${base}/admin/products/${contentId}`;
   }
   return null;
 }

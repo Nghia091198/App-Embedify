@@ -9,6 +9,8 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "test": "vitest run",
+    "restructure": "node scripts/restructure-src.mjs",
+    "typecheck:boundaries": "tsc --noEmit -p tsconfig.client.json && tsc --noEmit -p tsconfig.server.json",
     "resubscribe-shops": "tsx src/scripts/resubscribeAllShops.ts"
   },
   "dependencies": {

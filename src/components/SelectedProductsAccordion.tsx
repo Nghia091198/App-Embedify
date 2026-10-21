@@ -28,7 +28,7 @@ export function SelectedProductsAccordion({
   const [dragIndex, setDragIndex] = useState<number | null>(null);
 
   return (
-    <div className="flex h-full min-h-0 w-full min-w-0 flex-col bg-white font-sans">
+    <div className="flex w-full min-w-0 shrink-0 flex-col bg-white font-sans">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
@@ -42,8 +42,8 @@ export function SelectedProductsAccordion({
         <ChevronDown className={cn('size-4 shrink-0 text-slate-500 transition-transform', open && 'rotate-180')} />
       </button>
       {open ? (
-        <div id={panelId} className="flex min-h-0 flex-1 flex-col">
-          <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
+        <div id={panelId} className="flex max-h-[min(40vh,20rem)] flex-col">
+          <div className="min-h-0 overflow-y-auto [scrollbar-gutter:stable]">
             <ul className="divide-y divide-slate-100">
               {products.map((p, idx) => (
                 <li
@@ -102,7 +102,7 @@ export function SelectedProductsAccordion({
             ) : null}
           </div>
           {products.length > 0 ? (
-            <div className="shrink-0 border-t border-slate-100 py-2 text-center">
+            <div className="style-remove-all-wrapper shrink-0 border-t border-slate-100 py-2 text-center">
               <button
                 type="button"
                 onClick={onClearAll}

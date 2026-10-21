@@ -2,6 +2,8 @@ import type { Request, Response } from 'express';
 import { getHaravanSessionById, getHaravanSessionByOrgId } from '../db/sessionStore.js';
 import { SESSION_COOKIE } from '../haravan/authMiddleware.js';
 import { getShopDomain } from '../lib/haravanApi.js';
+import { httpRequest, parseJson } from '../lib/http/httpClient.js';
+import { logger } from '../lib/logger.js';
 
 /**
  * Lấy shop_domain từ session row (ưu tiên shop_info.shop_domain, fallback gọi /com/shop.json).
@@ -74,32 +76,33 @@ export async function storefrontCartAddProxy(req: Request, res: Response): Promi
 
   const formBody = `id=${encodeURIComponent(variantId)}&quantity=${encodeURIComponent(quantity)}`;
 
-  try {
-    const storeRes = await fetch(`https://${shopDomain}/cart/add.js`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-        'X-Requested-With': 'XMLHttpRequest',
-        Accept: 'application/json, text/javascript, */*; q=0.01',
-      },
-      body: formBody,
-    });
+  // POST cart/add không idempotent → httpClient chỉ retry khi 429.
+  const storeRes = await httpRequest(`https://${shopDomain}/cart/add.js`, {
+    service: 'storefront',
+    method: 'POST',
+    timeoutMs: 10_000,
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+      'X-Requested-With': 'XMLHttpRequest',
+      Accept: 'application/json, text/javascript, */*; q=0.01',
+    },
+    body: formBody,
+  });
 
-    const ct = storeRes.headers.get('content-type') || '';
-    const payload = ct.includes('json') ? await storeRes.json() : await storeRes.text();
-
-    res.status(storeRes.ok ? 200 : storeRes.status);
-    res.setHeader('Content-Type', 'application/json');
-
-    if (!storeRes.ok) {
-      res.json({ error: 'store_error', status: storeRes.status, detail: payload });
-      return;
-    }
-
-    res.json({ ok: true, item: payload, shop_domain: shopDomain });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error('[storefrontProxy] cart-add failed:', message);
-    res.status(502).json({ error: 'proxy_failed', message });
+  if (storeRes.status === 0) {
+    logger.error('storefront cart-add failed', { shop_domain: shopDomain, error: storeRes.error });
+    res.status(502).json({ error: 'proxy_failed', message: storeRes.error ?? 'network' });
+    return;
   }
+
+  const ct = storeRes.headers?.get('content-type') || '';
+  const payload: unknown = ct.includes('json') ? (parseJson<unknown>(storeRes) ?? storeRes.rawText) : storeRes.rawText;
+
+  res.setHeader('Content-Type', 'application/json');
+  if (!storeRes.ok) {
+    res.status(storeRes.status).json({ error: 'store_error', status: storeRes.status, detail: payload });
+    return;
+  }
+
+  res.status(200).json({ ok: true, item: payload, shop_domain: shopDomain });
 }

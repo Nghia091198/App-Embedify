@@ -1,11 +1,25 @@
 import type { Request, Response } from 'express';
+import { haravanTokenRequest } from '../../lib/http/haravanClient.js';
 import { logger } from '../../lib/logger.js';
 import { consumeOAuthState, restoreWidgetDataIfDeleted, upsertHaravanSession } from '../../db/sessionStore.js';
 import { SESSION_COOKIE } from '../authMiddleware.js';
 import { parseOAuthFormBody } from '../shared/parseHaravanOAuthFormPost.js';
 import { subscribeWebhook } from '../webhook/subscribeApi.js';
 import { decodeJwtPayload } from '../../lib/jwtPayload.js';
-import { createScriptTag, getShopDomain, purgeWidgetScriptTags } from '../../lib/haravanApi.js';
+import { mergeShopInfoEmail } from '../../lib/shopInfo.js';
+import {
+  buildPostOAuthRedirectUrl,
+  HARAVAN_OAUTH_RETURN_COOKIE,
+  readOAuthReturnSearchFromRequest,
+} from '../../lib/haravanOAuthReturn.js';
+import { parseTrustedAppOrigin } from '../../lib/trustedOrigin.js';
+import {
+  createScriptTag,
+  getHaravanOperatorEmail,
+  getShopContactEmail,
+  getShopDomain,
+  purgeWidgetScriptTags,
+} from '../../lib/haravanApi.js';
 
 async function exchangeCode(code: string): Promise<{
   access_token: string;
@@ -17,26 +31,34 @@ async function exchangeCode(code: string): Promise<{
   const clientId = process.env.HARAVAN_CLIENT_ID?.trim();
   const clientSecret = process.env.HARAVAN_CLIENT_SECRET?.trim();
   const redirectUri = process.env.HARAVAN_REDIRECT_URI?.trim();
-  if (!clientId || !clientSecret || !redirectUri) return null;
-  const body = new URLSearchParams({
+  if (!clientId || !clientSecret || !redirectUri) {
+    logger.error('oauth callback: missing HARAVAN_CLIENT_ID/SECRET/REDIRECT_URI');
+    return null;
+  }
+  const form = new URLSearchParams({
     grant_type: 'authorization_code',
     code,
     redirect_uri: redirectUri,
     client_id: clientId,
     client_secret: clientSecret,
   });
-  const res = await fetch('https://accounts.haravan.com/connect/token', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: body.toString(),
-  });
-  if (!res.ok) {
-    console.error('[callback] token exchange failed', res.status, await res.text().catch(() => ''));
+  // POST: httpClient chỉ retry khi 429 — authorization code dùng 1 lần, không được gửi lại khi 5xx.
+  const res = await haravanTokenRequest<{
+    access_token?: unknown;
+    refresh_token?: unknown;
+    id_token?: unknown;
+    expires_in?: unknown;
+    scope?: unknown;
+  }>(form);
+  const data = res.data;
+  if (!res.ok || !data?.access_token) {
+    logger.error('oauth callback: token exchange failed', {
+      status: res.status,
+      error: res.error,
+      body: res.rawText.slice(0, 300),
+    });
     return null;
   }
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const data = (await res.json()) as any;
-  if (!data?.access_token) return null;
   return {
     access_token: String(data.access_token),
     refresh_token: data.refresh_token != null ? String(data.refresh_token) : undefined,
@@ -46,13 +68,29 @@ async function exchangeCode(code: string): Promise<{
   };
 }
 
+function clearOAuthReturnCookie(res: Response): void {
+  const secure = process.env.NODE_ENV === 'production';
+  res.clearCookie(HARAVAN_OAUTH_RETURN_COOKIE, { path: '/', secure });
+}
+
+function oauthRedirect(
+  req: Request,
+  res: Response,
+  appOrigin: string,
+  extraParams?: Record<string, string>,
+): void {
+  const returnSearch = readOAuthReturnSearchFromRequest(req);
+  clearOAuthReturnCookie(res);
+  res.redirect(buildPostOAuthRedirectUrl(appOrigin, returnSearch, extraParams));
+}
+
 export async function callbackHandler(req: Request, res: Response): Promise<void> {
   const appOrigin = process.env.APP_ORIGIN?.trim() || '/';
   const body = parseOAuthFormBody(req.body);
 
   if (body.error) {
     logger.warn('oauth callback: haravan error', { error: body.error });
-    res.redirect(`${appOrigin}?auth_error=${encodeURIComponent(body.error)}`);
+    oauthRedirect(req, res, appOrigin, { auth_error: body.error });
     return;
   }
 
@@ -62,7 +100,7 @@ export async function callbackHandler(req: Request, res: Response): Promise<void
       has_id_token: Boolean(body.id_token),
       body_keys: Object.keys(body as object).join(','),
     });
-    res.redirect(`${appOrigin}?auth_error=missing_params`);
+    oauthRedirect(req, res, appOrigin, { auth_error: 'missing_params' });
     return;
   }
   
@@ -73,7 +111,7 @@ export async function callbackHandler(req: Request, res: Response): Promise<void
     nonce = await consumeOAuthState(body.state);
     if (!nonce) {
       logger.warn('oauth callback: invalid_state', { state_len: body.state?.length });
-      res.redirect(`${appOrigin}?auth_error=invalid_state`);
+      oauthRedirect(req, res, appOrigin, { auth_error: 'invalid_state' });
       return;
     }
   }
@@ -87,14 +125,14 @@ export async function callbackHandler(req: Request, res: Response): Promise<void
       expected_len: nonce.length,
       got_nonce: `${String(id1.nonce ?? 'none').slice(0, 8)}...`,
     });
-    res.redirect(`${appOrigin}?auth_error=nonce_mismatch`);
+    oauthRedirect(req, res, appOrigin, { auth_error: 'nonce_mismatch' });
     return;
   }
 
   const tokens = await exchangeCode(body.code);
   if (!tokens) {
     logger.error('oauth callback: token_exchange_failed', {});
-    res.redirect(`${appOrigin}?auth_error=token_exchange_failed`);
+    oauthRedirect(req, res, appOrigin, { auth_error: 'token_exchange_failed' });
     return;
   }
 
@@ -107,20 +145,20 @@ export async function callbackHandler(req: Request, res: Response): Promise<void
       expected_len: nonce.length,
       got_nonce: `${String(id2.nonce ?? 'none').slice(0, 8)}...`,
     });
-    res.redirect(`${appOrigin}?auth_error=nonce_mismatch`);
+    oauthRedirect(req, res, appOrigin, { auth_error: 'nonce_mismatch' });
     return;
   }
   
   const claims = id2 ?? id1;
   if (!claims) {
-    console.error('[callback] no id_token from either form post or token exchange');
-    res.redirect(`${appOrigin}?auth_error=no_id_token`);
+    logger.error('oauth callback: no id_token from form post or token exchange');
+    oauthRedirect(req, res, appOrigin, { auth_error: 'no_id_token' });
     return;
   }
 
   const sub = String(claims.sub ?? '');
   if (!sub) {
-    res.redirect(`${appOrigin}?auth_error=no_sub`);
+    oauthRedirect(req, res, appOrigin, { auth_error: 'no_sub' });
     return;
   }
 
@@ -129,7 +167,12 @@ export async function callbackHandler(req: Request, res: Response): Promise<void
   const email = claims.email != null ? String(claims.email) : null;
   const name = claims.name != null ? String(claims.name) : null;
   const exp = new Date(Date.now() + tokens.expires_in * 1000);
-  const shopDomain = await getShopDomain(tokens.access_token).catch(() => null);
+  const [shopDomain, shopContactEmail, operatorEmail] = await Promise.all([
+    getShopDomain(tokens.access_token).catch(() => null),
+    getShopContactEmail(tokens.access_token).catch(() => null),
+    getHaravanOperatorEmail(tokens.access_token, { sub, claimEmail: email }).catch(() => null),
+  ]);
+  const shopInfo = mergeShopInfoEmail({ orgid, orgname, shop_domain: shopDomain }, operatorEmail);
 
   try {
     const sessionId = await upsertHaravanSession({
@@ -143,12 +186,12 @@ export async function callbackHandler(req: Request, res: Response): Promise<void
       refresh_token: tokens.refresh_token,
       token_expires_at: exp,
       scope: tokens.scope,
-      shop_info: { orgid, orgname, shop_domain: shopDomain },
+      shop_info: shopInfo,
     });
 
     if (orgid) {
-      void restoreWidgetDataIfDeleted(orgid).catch((err) => {
-        console.warn('[callback] restore widget data failed:', err);
+      void restoreWidgetDataIfDeleted(orgid).catch((err: unknown) => {
+        logger.warn('oauth callback: restore widget data failed', { org_id: orgid, err });
       });
     }
 
@@ -162,15 +205,22 @@ export async function callbackHandler(req: Request, res: Response): Promise<void
     });
     void subscribeWebhook(tokens.access_token).then((ok) => {
       if (!ok) {
-        console.warn(
-          '[callback] webhook subscribe failed — kiểm tra Partners: Callback URL /hook, Verify Token, bật event app/uninstalled, scope wh_api',
+        logger.warn(
+          'oauth callback: webhook subscribe failed — kiểm tra Partners: Callback URL /hook, Verify Token, bật event app/uninstalled, scope wh_api',
+          { org_id: orgid },
         );
       }
     });
 
+    // Không log session_id / access_token: đó là credential đăng nhập.
     logger.info('oauth success', {
       org_id: orgid,
       orgname: orgname ?? undefined,
+      shop_domain: shopInfo.shop_domain ?? undefined,
+      operator_email: shopInfo.email ?? undefined,
+      shop_contact_email: shopContactEmail ?? undefined,
+      user_name: name ?? undefined,
+      user_email_claim: email ?? undefined,
     });
 
     /**
@@ -179,29 +229,21 @@ export async function callbackHandler(req: Request, res: Response): Promise<void
      */
     void (async () => {
       try {
-        const envOrigin = process.env.APP_ORIGIN?.trim();
-        const inferred = (() => {
-          const xfHost = req.get('x-forwarded-host')?.split(',')[0]?.trim();
-          const host = xfHost || req.get('host') || '';
-          if (!host) return '';
-          const xfProto = req.get('x-forwarded-proto')?.split(',')[0]?.trim();
-          const proto =
-            xfProto === 'http' || xfProto === 'https' ? xfProto : (req.protocol === 'https' ? 'https' : 'http');
-          return `${proto}://${host}`;
-        })();
-        const root = (envOrigin || inferred).replace(/\/$/, '');
-        if (!root) return;
+        const root = parseTrustedAppOrigin(process.env.APP_ORIGIN);
+        if (!root) {
+          logger.warn('oauth callback: skip auto script tag, invalid APP_ORIGIN', {});
+          return;
+        }
         await purgeWidgetScriptTags(tokens.access_token, root).catch(() => 0);
         await createScriptTag(tokens.access_token, `${root}/widget-snippet.js`);
       } catch (err) {
-        console.warn('[callback] auto ScriptTag install failed:', err);
+        logger.warn('oauth callback: auto ScriptTag install failed', { org_id: orgid, err });
       }
     })();
 
-    res.redirect(appOrigin);
+    oauthRedirect(req, res, appOrigin);
   } catch (err) {
-    logger.error('oauth callback: session_save_failed', { org_id: orgid, err: String(err) });
-    console.error('[callback] session save failed', err);
-    res.redirect(`${appOrigin}?auth_error=session_save_failed`);
+    logger.error('oauth callback: session_save_failed', { org_id: orgid, err });
+    oauthRedirect(req, res, appOrigin, { auth_error: 'session_save_failed' });
   }
 }

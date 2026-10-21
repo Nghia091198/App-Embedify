@@ -41,12 +41,6 @@
         } else {
           fr.style.height = h + 'px';
           if (!fr.style.transition) fr.style.transition = 'height 0.15s ease';
-          if (typeof window.wgAutoFixAncestorMaxHeight === 'function') {
-            window.wgAutoFixAncestorMaxHeight(fr, h);
-          }
-          if (typeof window.wgSyncSeemoreFromIframe === 'function') {
-            window.wgSyncSeemoreFromIframe(fr, h);
-          }
         }
         break;
       } catch (e2) {}
@@ -77,11 +71,6 @@
 
     window.addEventListener('resize', function () {
       requestAllWidgetFramesRemeasure();
-      setTimeout(function () {
-        if (typeof window.wgScheduleSeemoreSyncAll === 'function') {
-          window.wgScheduleSeemoreSyncAll();
-        }
-      }, 180);
     }, { passive: true });
     window.addEventListener(
       'orientationchange',

@@ -1,7 +1,9 @@
 import type { Response } from 'express';
 import cookieParser from 'cookie-parser';
 import express from 'express';
-import { requestLogger } from '../server/requestLogger.js';
+import { logger } from '../lib/logger.js';
+import { apiStatsHandler } from '../server/apiStatsRoute.js';
+import { errorHandler, requestLogger } from '../server/requestLogger.js';
 import type { HaravanRequest } from './authMiddleware.js';
 import { loadHaravanSession } from './authMiddleware.js';
 import { bindSupabaseHandler } from './oauth/bindSupabase.js';
@@ -27,7 +29,8 @@ function asyncHandler(
   fn: (req: HaravanRequest, res: Response) => void | Promise<void>,
 ): (req: HaravanRequest, res: Response) => void {
   return (req, res) => {
-    void Promise.resolve(fn(req, res)).catch(() => {
+    void Promise.resolve(fn(req, res)).catch((err: unknown) => {
+      logger.error('route handler failed', { route: req.path, method: req.method, err });
       if (!res.headersSent) res.status(500).json({ error: 'internal_error' });
     });
   };
@@ -61,7 +64,11 @@ export function createHaravanApp(): express.Express {
   app.delete('/api/webhook/subscribe', loadHaravanSession, asyncHandler(unsubscribeHandler));
   app.get('/api/webhook/status', loadHaravanSession, asyncHandler(webhookStatusHandler));
 
+  app.get('/api/internal/api-stats', apiStatsHandler);
+
   registerWidgetRoutes(app);
+
+  app.use(errorHandler);
 
   return app;
 }

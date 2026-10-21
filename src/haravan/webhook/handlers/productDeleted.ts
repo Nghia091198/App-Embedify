@@ -78,6 +78,6 @@ export async function handleProductDeleted(req: Request): Promise<void> {
     });
   } catch (err) {
     logger.warn('handleProductDeleted failed', { org_id: orgId, product_id: productId });
-    console.error('[webhook] products/deleted error:', err);
+    logger.error('webhook products/deleted failed', { err });
   }
 }

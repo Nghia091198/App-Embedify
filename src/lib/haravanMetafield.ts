@@ -1,4 +1,4 @@
-import { haravanJson } from './haravanApi.js';
+import { createOmniClient } from './omni/omniClient.js';
 import type { WidgetContentType } from '../types/widget.js';
 
 /** Metafield namespace/key cố định cho widget blocks — Haravan: namespace tối thiểu 3 ký tự (không dùng `wg`). */
@@ -19,22 +19,6 @@ export interface MetafieldBlockConfig {
   product_ids: string[];
 }
 
-/** Endpoint metafield theo content type */
-function metafieldEndpoint(type: WidgetContentType, contentId: string, blogId?: string): string {
-  if (type === 'page') return `/web/pages/${contentId}/metafields`;
-  if (type === 'article') return `/web/blogs/${blogId ?? '0'}/articles/${contentId}/metafields`;
-  if (type === 'product') return `/com/products/${contentId}/metafields`;
-  throw new Error(`Unsupported content type: ${type}`);
-}
-
-interface HaravanMetafield {
-  id?: number;
-  namespace: string;
-  key: string;
-  value: string;
-  value_type?: string;
-}
-
 /** Đọc tất cả metafields của content, trả về metafield `wgt.blocks` nếu có */
 export async function getWidgetMetafield(
   accessToken: string,
@@ -42,13 +26,9 @@ export async function getWidgetMetafield(
   contentId: string,
   blogId?: string,
 ): Promise<{ id?: number; blocks: MetafieldBlockConfig[] } | null> {
-  const endpoint = metafieldEndpoint(type, contentId, blogId);
-  const { ok, data } = await haravanJson<{ metafields?: HaravanMetafield[] }>(
-    `${endpoint}.json`,
-    accessToken,
-  );
-  if (!ok || !data?.metafields) return null;
-  const mf = data.metafields.find((m) => m.namespace === WG_MF_NAMESPACE && m.key === WG_MF_KEY);
+  const r = await createOmniClient(accessToken).metafields.list(type, contentId, blogId);
+  if (!r.ok || !r.data) return null;
+  const mf = r.data.find((m) => m.namespace === WG_MF_NAMESPACE && m.key === WG_MF_KEY);
   if (!mf) return { blocks: [] };
   try {
     const parsed = JSON.parse(mf.value) as MetafieldBlockConfig[];
@@ -66,42 +46,27 @@ export async function setWidgetMetafield(
   blocks: MetafieldBlockConfig[],
   blogId?: string,
 ): Promise<{ ok: boolean; message?: string }> {
-  const endpoint = metafieldEndpoint(type, contentId, blogId);
   const value = JSON.stringify(blocks);
-
   if (Buffer.byteLength(value, 'utf8') > 60_000) {
     return { ok: false, message: 'metafield_value_too_large' };
   }
 
+  const omni = createOmniClient(accessToken);
   const existing = await getWidgetMetafield(accessToken, type, contentId, blogId);
 
   if (existing?.id) {
-    const { ok, status, rawText } = await haravanJson(
-      `${endpoint}/${existing.id}.json`,
-      accessToken,
-      {
-        method: 'PUT',
-        body: JSON.stringify({
-          metafield: { id: existing.id, value, value_type: 'string' },
-        }),
-      },
-    );
-    if (!ok) return { ok: false, message: `put_metafield_failed:${status}:${rawText.slice(0, 200)}` };
+    const r = await omni.metafields.update(type, contentId, blogId, existing.id, { value, value_type: 'string' });
+    if (!r.ok) return { ok: false, message: `put_metafield_failed:${r.status}:${r.hint.slice(0, 200)}` };
     return { ok: true };
   }
 
-  const { ok, status, rawText } = await haravanJson(`${endpoint}.json`, accessToken, {
-    method: 'POST',
-    body: JSON.stringify({
-      metafield: {
-        namespace: WG_MF_NAMESPACE,
-        key: WG_MF_KEY,
-        value,
-        value_type: 'string',
-      },
-    }),
+  const r = await omni.metafields.create(type, contentId, blogId, {
+    namespace: WG_MF_NAMESPACE,
+    key: WG_MF_KEY,
+    value,
+    value_type: 'string',
   });
-  if (!ok) return { ok: false, message: `post_metafield_failed:${status}:${rawText.slice(0, 200)}` };
+  if (!r.ok) return { ok: false, message: `post_metafield_failed:${r.status}:${r.hint.slice(0, 200)}` };
   return { ok: true };
 }
 
@@ -112,8 +77,7 @@ export async function deleteWidgetMetafield(
   contentId: string,
   blogId?: string,
 ): Promise<void> {
-  const endpoint = metafieldEndpoint(type, contentId, blogId);
   const existing = await getWidgetMetafield(accessToken, type, contentId, blogId);
   if (!existing?.id) return;
-  await haravanJson(`${endpoint}/${existing.id}.json`, accessToken, { method: 'DELETE' });
+  await createOmniClient(accessToken).metafields.delete(type, contentId, blogId, existing.id);
 }

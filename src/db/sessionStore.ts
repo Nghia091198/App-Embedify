@@ -27,7 +27,7 @@ export async function saveOAuthState(state: string, nonce: string, expiresAt: Da
     .delete()
     .lt('expires_at', new Date().toISOString())
     .then(({ error: cleanupErr }) => {
-      if (cleanupErr) console.warn('[oauth_state] cleanup expired failed:', cleanupErr.message);
+      if (cleanupErr) logger.warn('oauth_state cleanup expired failed', { err: cleanupErr.message });
     });
 
   const { error } = await admin.from('haravan_oauth_states').insert({
@@ -113,6 +113,18 @@ export async function getHaravanSessionByOrgId(orgId: string): Promise<HaravanSe
     .maybeSingle();
   if (error) throw error;
   return data as HaravanSessionRow | null;
+}
+
+export async function updateSessionShopInfo(sessionId: string, shopInfo: unknown): Promise<void> {
+  const admin = getSupabaseAdmin();
+  const { error } = await admin
+    .from('haravan_sessions')
+    .update({
+      shop_info: shopInfo,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', sessionId);
+  if (error) throw error;
 }
 
 export async function updateSessionTokens(

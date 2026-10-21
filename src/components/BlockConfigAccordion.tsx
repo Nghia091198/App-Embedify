@@ -49,7 +49,7 @@ export function BlockConfigAccordion({
   };
 
   return (
-    <div id="block-config-panel" className="flex min-h-0 flex-col rounded-xl border border-slate-200 bg-white font-sans">
+    <div id="block-config-panel" className="flex w-full shrink-0 flex-col rounded-xl border border-slate-200 bg-white font-sans">
       <div className="flex w-full min-w-0 items-center gap-0.5 border-b border-slate-100">
         <button
           type="button"
@@ -82,7 +82,7 @@ export function BlockConfigAccordion({
         </button>
       </div>
       {open ? (
-        <div id={panelId} className="min-h-0 space-y-4 overflow-y-auto p-3 [scrollbar-gutter:stable]">
+        <div id={panelId} className="space-y-4 p-3">
           {/* Hàng 1: vị trí | kiểu | cột desktop | cột mobile (hoặc slide khi slider) */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <label className="min-w-0">

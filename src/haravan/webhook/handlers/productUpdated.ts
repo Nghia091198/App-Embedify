@@ -86,6 +86,6 @@ export async function handleProductUpdated(req: Request): Promise<void> {
     });
   } catch (err) {
     logger.warn('handleProductUpdated failed', { org_id: orgId, product_id: productId });
-    console.error('[webhook] products/update error:', err);
+    logger.error('webhook products/update failed', { err });
   }
 }

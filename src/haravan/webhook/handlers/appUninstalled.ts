@@ -7,9 +7,9 @@ import {
 } from '../../../db/sessionStore.js';
 import { getSupabaseAdmin } from '../../../db/client.js';
 import { parseWebhookOrgIdFromRequest, webhookBodyDebugKeys } from '../parseWebhookOrgId.js';
-import { haravanJson } from '../../../lib/haravanApi.js';
-import { buildHaravanProductBodyPlain } from '../../../lib/haravanProductDescription.js';
+import { approximateLiquidStripHtml } from '../../../lib/haravanProductDescription.js';
 import { stripAllHaravanWidgetSections } from '../../../lib/mergeBodyForHaravan.js';
+import { createOmniClient } from '../../../lib/omni/omniClient.js';
 import type { WidgetContentType } from '../../../types/widget.js';
 
 function wait(ms: number): Promise<void> {
@@ -28,70 +28,32 @@ async function cleanHaravanContentBody(
   blogId?: string,
 ): Promise<void> {
   try {
-    let currentBody = '';
+    const omni = createOmniClient(token);
+    const got = await omni.content.get(contentType, contentId, blogId);
+    if (!got.ok || !got.data) return;
+    const currentBody = String(got.data.body_html ?? '');
 
-    if (contentType === 'page') {
-      const { ok, data } = await haravanJson<{ page?: { body_html?: string } }>(
-        `/web/pages/${contentId}.json`,
-        token,
-      );
-      if (!ok || !data?.page) return;
-      currentBody = data.page.body_html ?? '';
-    } else if (contentType === 'article') {
-      if (!blogId) return;
-      const { ok, data } = await haravanJson<{ article?: { body_html?: string } }>(
-        `/web/blogs/${blogId}/articles/${contentId}.json`,
-        token,
-      );
-      if (!ok || !data?.article) return;
-      currentBody = data.article.body_html ?? '';
-    } else if (contentType === 'product') {
-      const { ok, data } = await haravanJson<{ product?: { body_html?: string } }>(
-        `/com/products/${contentId}.json`,
-        token,
-      );
-      if (!ok || !data?.product) return;
-      currentBody = data.product.body_html ?? '';
-    }
-
-    if (
-      !currentBody.includes('<!--wg:') &&
-      !currentBody.includes('wg-block-placeholder')
-    ) {
+    if (!currentBody.includes('<!--wg:') && !currentBody.includes('wg-block-placeholder')) {
       return;
     }
 
     const cleanedBody = stripAllHaravanWidgetSections(currentBody);
-
-    if (contentType === 'page') {
-      await haravanJson(`/web/pages/${contentId}.json`, token, {
-        method: 'PUT',
-        body: JSON.stringify({ page: { id: contentId, body_html: cleanedBody } }),
-      });
-    } else if (contentType === 'article' && blogId) {
-      await haravanJson(`/web/blogs/${blogId}/articles/${contentId}.json`, token, {
-        method: 'PUT',
-        body: JSON.stringify({ article: { id: contentId, body_html: cleanedBody } }),
-      });
-    } else if (contentType === 'product') {
-      const bodyPlain = buildHaravanProductBodyPlain(cleanedBody);
-      await haravanJson(`/com/products/${contentId}.json`, token, {
-        method: 'PUT',
-        body: JSON.stringify({
-          product: {
-            id: contentId,
-            body_html: cleanedBody,
-            body_plain: bodyPlain ?? '',
-          },
-        }),
+    // PUT một phần (id + body_html) như trước — không gửi lại toàn bộ object.
+    const payload: Record<string, unknown> = { id: contentId, body_html: cleanedBody };
+    if (contentType === 'product' && approximateLiquidStripHtml(cleanedBody).length === 0) {
+      payload.body_plain = '';
+    }
+    const put = await omni.content.update(contentType, contentId, blogId, payload);
+    if (!put.ok) {
+      logger.warn('uninstall: put cleaned body failed', {
+        content_type: contentType,
+        content_id: contentId,
+        status: put.status,
+        hint: put.hint,
       });
     }
   } catch (err) {
-    logger.warn('cleanHaravanContentBody failed', {
-      content_type: contentType,
-      content_id: contentId,
-    });
-    console.warn('[uninstall] clean content failed:', contentType, contentId, err);
+    logger.warn('uninstall: clean content failed', { content_type: contentType, content_id: contentId, err });
   }
 }
 
@@ -140,7 +102,7 @@ async function cleanAllHaravanBodies(token: string, orgId: string): Promise<void
     });
   } catch (err) {
     logger.warn('cleanAllHaravanBodies failed', { org_id: orgId });
-    console.warn('[uninstall] cleanAllHaravanBodies error:', err);
+    logger.warn('uninstall: cleanAllHaravanBodies failed', { err });
   }
 }
 
@@ -173,6 +135,6 @@ export async function handleAppUninstalled(req: Request): Promise<void> {
     logger.info('webhook_app_uninstalled complete', { org_id: orgId });
   } catch (err) {
     logger.error('app/uninstalled cleanup failed', { org_id: orgId });
-    console.error('[webhook] app/uninstalled error:', err);
+    logger.error('webhook app/uninstalled failed', { err });
   }
 }

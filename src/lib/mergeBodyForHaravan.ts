@@ -1,4 +1,8 @@
 import {
+  collapseDuplicateMerchantTailAfterWidgets,
+  collapseExactDuplicatePlainHtml,
+} from './descriptionContentDedupe.js';
+import {
   ensureHaravanDescriptionPassesStripHtml,
   stripDescCheckMarkup,
 } from './haravanProductDescription.js';
@@ -171,6 +175,11 @@ function buildInlineWidgetHtml(blocks: WidgetBlockRow[], flags: WidgetPublicRend
  * Chèn `content` vào `html` tại vị trí `position` (`start` | `end` | `after_p_N`).
  * `after_p_N` = sau thẻ `</p>` thứ N (1-indexed). Không tìm thấy → append cuối.
  */
+export {
+  collapseDuplicateMerchantTailAfterWidgets,
+  collapseExactDuplicatePlainHtml,
+} from './descriptionContentDedupe.js';
+
 function insertAtPosition(html: string, position: string, content: string): string {
   if (position === 'start') return `${content}\n${html}`;
   if (position === 'end' || !position) return `${html}\n${content}`;
@@ -213,17 +222,21 @@ export function mergeHaravanBodyWithStaticBlocksAndWidgetFrame(
   },
 ): string {
   let base = dedupeHaravanIframeWidgetSections(bodyHtml ?? '');
+  base = collapseDuplicateMerchantTailAfterWidgets(base);
   if (!opts.appOrigin) {
     base = stripAllHaravanWidgetSections(base);
+    base = collapseExactDuplicatePlainHtml(base);
     if (blocks.length === 0) return base;
     const staticPart = buildInlineWidgetHtml(blocks, opts.flags);
     const trimmed = base.trim();
     const merged = trimmed ? `${trimmed}\n${staticPart}` : staticPart;
-    return ensureHaravanDescriptionPassesStripHtml(merged, true);
+    const deduped = collapseDuplicateMerchantTailAfterWidgets(merged);
+    return ensureHaravanDescriptionPassesStripHtml(deduped, true);
   }
 
   base = stripInlineStaticWgBlocks(base, true);
   base = stripAllHaravanWidgetSections(base);
+  base = collapseExactDuplicatePlainHtml(base);
   if (blocks.length === 0) return base;
 
   /**
@@ -263,6 +276,7 @@ export function mergeHaravanBodyWithStaticBlocksAndWidgetFrame(
     result = insertAtPosition(result, block.position, placeholder);
   });
 
+  result = collapseDuplicateMerchantTailAfterWidgets(result);
   return ensureHaravanDescriptionPassesStripHtml(result, true);
 }
 

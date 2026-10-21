@@ -115,7 +115,7 @@
         document.head.appendChild(st);
     })();
 
-    var WG_VERSION = 'v32-inplace-seemore-dedupe';
+    var WG_VERSION = 'v38-fix-dup-height';
     try { console.warn('[wg] snippet loaded', WG_VERSION); } catch (e) {}
 
     function wgIsHaravanAdminContext() {
@@ -457,7 +457,7 @@
         return [cfg.org, cfg.ct, cfg.cid, cfg.blockIndex || '0'].join(':');
     }
 
-    /** HTML tĩnh `.wg-block` trong mô tả + iframe → dup; gỡ tĩnh khi đang dùng iframe. */
+    /** HTML tĩnh `.wg-block` trong body + iframe → dup; gỡ tĩnh khi đang dùng iframe. */
     function wgRemoveStaleStaticWidgetBlocks() {
         var iframeMode =
             document.querySelector('iframe[src*="widget-frame.html"]') ||
@@ -470,6 +470,76 @@
             var p = el.parentNode;
             if (p) p.removeChild(el);
         }
+    }
+
+    /**
+     * Kiểm tra xem iframe có bị clip bởi ancestor không.
+     * Nếu có: log warning để merchant biết cần fix CSS theme.
+     * KHÔNG tự động sửa DOM theme.
+     */
+    function wgWarnIfIframeClipped(iframe, reportedHeight) {
+        if (!iframe || !reportedHeight || reportedHeight <= 0) return;
+        try {
+            var el = iframe.parentElement;
+            var depth = 0;
+            while (el && el !== document.body && depth < 8) {
+                depth++;
+                var tag = (el.tagName || '').toLowerCase();
+                if (tag === 'html' || tag === 'body') break;
+                var computed = window.getComputedStyle(el);
+                var maxH = parseFloat(computed.maxHeight);
+                var overflow = (computed.overflow || '') + ' ' + (computed.overflowY || '');
+                if (
+                    overflow.indexOf('hidden') !== -1 &&
+                    el.scrollHeight < reportedHeight - 20
+                ) {
+                    try {
+                        console.warn(
+                            '[wg] iframe bị clip bởi ancestor overflow:hidden.',
+                            'Thêm CSS: "' + (el.className || el.tagName) + ' { overflow: visible; }"',
+                            'height cần:', reportedHeight + 'px',
+                            el
+                        );
+                    } catch (e) {}
+                    break;
+                }
+                if (isFinite(maxH) && maxH > 0 && maxH < reportedHeight - 20) {
+                    try {
+                        console.warn(
+                            '[wg] iframe bị giới hạn bởi max-height trên ancestor.',
+                            'Thêm CSS: "' + (el.className || el.tagName) + ' { max-height: none; }"',
+                            'max-height:', maxH + 'px', 'cần:', reportedHeight + 'px',
+                            el
+                        );
+                    } catch (e) {}
+                    break;
+                }
+                el = el.parentElement;
+            }
+        } catch (eWarn) {}
+    }
+
+    /** Haravan storefront — khi `data-wg-bid` / comment embed bị strip trên article. */
+    function wgTryResolveBlogIdFromStorefront() {
+        try {
+            var H = window.Haravan;
+            if (H && H.meta) {
+                if (H.meta.blog && H.meta.blog.id != null) return String(H.meta.blog.id);
+                if (H.meta.page && H.meta.page.blog_id != null) return String(H.meta.page.blog_id);
+            }
+        } catch (eH) {}
+        try {
+            var meta = window.meta;
+            if (meta && meta.blog && meta.blog.id != null) return String(meta.blog.id);
+        } catch (eM) {}
+        try {
+            var el = document.querySelector('[data-blog-id]');
+            if (el) {
+                var bid = String(el.getAttribute('data-blog-id') || '').trim();
+                if (bid) return bid;
+            }
+        } catch (eD) {}
+        return '';
     }
 
     function wgDedupeWidgetIframes() {
@@ -511,418 +581,22 @@
             'visibility:hidden!important;';
     }
 
-    var wgMaxHeightOverrideStyleEl = null;
-    var wgMaxHeightOverrideRules = [];
-
-    function wgInjectMaxHeightOverride(el, minHeight) {
-        if (!el || !el.dataset) return;
-        if (!el.dataset.wgMaxFix) {
-            el.dataset.wgMaxFix = String(Date.now() + Math.random()).replace('.', '');
-        }
-        var attr = el.dataset.wgMaxFix;
-        var rule =
-            '[data-wg-max-fix="' +
-            attr +
-            '"] { max-height: ' +
-            Math.ceil(minHeight) +
-            'px !important; overflow: visible !important; }';
-        wgMaxHeightOverrideRules.push(rule);
-        if (!wgMaxHeightOverrideStyleEl) {
-            wgMaxHeightOverrideStyleEl = document.createElement('style');
-            wgMaxHeightOverrideStyleEl.id = 'wg-max-height-override';
-            document.head.appendChild(wgMaxHeightOverrideStyleEl);
-        }
-        wgMaxHeightOverrideStyleEl.textContent = wgMaxHeightOverrideRules.join('\n');
-    }
-
-    /**
-     * Leo DOM từ iframe — gỡ max-height/overflow:hidden quá thấp (seemore/expandable theme).
-     * Không cần config selector.
-     */
-    function wgIsScrollLockRiskElement(el) {
-        if (!el || !el.tagName) return false;
-        var tag = String(el.tagName).toLowerCase();
-        return tag === 'html' || tag === 'body';
-    }
-
-    function wgAutoFixAncestorMaxHeight(iframe, iframeHeight) {
-        if (!iframe || !iframeHeight || iframeHeight <= 0) return;
-
-        var el = iframe.parentElement;
-        var depth = 0;
-        var maxDepth = 12;
-        var buffer = 60;
-
-        while (el && el !== document.body && depth < maxDepth) {
-            depth++;
-            if (wgIsScrollLockRiskElement(el)) {
-                el = el.parentElement;
-                continue;
-            }
-            try {
-                var computed = window.getComputedStyle(el);
-                var maxH = parseFloat(computed.maxHeight);
-
-                if (isFinite(maxH) && maxH > 0 && maxH < iframeHeight + buffer) {
-                    if (maxH >= 80 && maxH <= 800 && !iframe.dataset.wgCollapseThreshold) {
-                        iframe.dataset.wgCollapseThreshold = String(Math.round(maxH));
-                    }
-                    if (!el.dataset.wgOrigMaxHeight) {
-                        el.dataset.wgOrigMaxHeight = el.style.maxHeight || '';
-                    }
-                    el.style.maxHeight = 'none';
-
-                    var afterComputed = parseFloat(window.getComputedStyle(el).maxHeight);
-                    if (isFinite(afterComputed) && afterComputed > 0 && afterComputed < iframeHeight) {
-                        wgInjectMaxHeightOverride(el, iframeHeight + buffer * 2);
-                    }
-                }
-
-                var inlineH = parseFloat(el.style.height);
-                if (isFinite(inlineH) && inlineH >= 80 && inlineH <= 800 && !iframe.dataset.wgCollapseThreshold) {
-                    iframe.dataset.wgCollapseThreshold = String(Math.round(inlineH));
-                }
-
-                var overflow = (computed.overflow || '') + ' ' + (computed.overflowY || '');
-                if (overflow.indexOf('hidden') !== -1) {
-                    var scrollH = el.scrollHeight || 0;
-                    if (scrollH < iframeHeight + buffer) {
-                        if (!el.dataset.wgOrigOverflow) {
-                            el.dataset.wgOrigOverflow = el.style.overflow || '';
-                            el.dataset.wgOrigOverflowY = el.style.overflowY || '';
-                        }
-                        el.style.overflow = 'visible';
-                        el.style.overflowY = 'visible';
-                    }
-                }
-            } catch (eFix) {}
-
-            el = el.parentElement;
-        }
-    }
-
-    var SEEMORE_TOGGLE_QUERY =
-        '.expandable-content_toggle, .js_expandable_content, [class*="viewmore"], [class*="view-more"], ' +
-        '[class*="view_more"], [class*="seemore"], [class*="see-more"], a[class*="expand"], button[class*="expand"]';
-
-    function wgNodeLooksLikeDescriptionHost(el) {
-        if (!el || el.nodeType !== 1) return false;
-        var cls = String(el.className || '');
-        var id = String(el.id || '');
-        if (el.getAttribute && el.getAttribute('itemprop') === 'description') return true;
-        if (/description|product-detail|product_detail|product-content|expandable|prose|rte/i.test(cls)) {
-            return true;
-        }
-        if (/description|product-detail/i.test(id)) return true;
-        return false;
-    }
-
-    function wgMeasureIframeAwareHeightPure(scrollH, phHeights, iframeHeights) {
-        var phSum = 0;
-        var iframeSum = 0;
-        var i;
-        for (i = 0; i < (phHeights ? phHeights.length : 0); i++) phSum += Math.max(0, phHeights[i] | 0);
-        for (i = 0; i < (iframeHeights ? iframeHeights.length : 0); i++) {
-            iframeSum += Math.max(0, iframeHeights[i] | 0);
-        }
-        var base = Math.max(0, scrollH | 0);
-        return Math.max(Math.max(0, base - phSum) + iframeSum, iframeSum);
-    }
-
-    function wgInferCollapseThresholdPx(candidates) {
-        for (var c = 0; c < candidates.length; c++) {
-            var n = candidates[c];
-            if (typeof n === 'number' && isFinite(n) && n >= 80 && n <= 800) return Math.round(n);
-        }
-        return null;
-    }
-
-    function wgResolveCollapseThresholdPx(contentHeight, candidates) {
-        var inferred = wgInferCollapseThresholdPx(candidates);
-        if (inferred != null) return inferred;
-        return Math.min(600, Math.max(120, Math.round(contentHeight * 0.48)));
-    }
-
-    function wgCollectPlaceholderHeightsIn(host) {
-        var phs = host.querySelectorAll('.wg-block-placeholder, img.wg-ph-skin');
-        var out = [];
-        for (var i = 0; i < phs.length; i++) {
-            var r = phs[i].getBoundingClientRect();
-            out.push(Math.round(r.height) || phs[i].offsetHeight || 72);
-        }
-        return out;
-    }
-
-    function wgCollectIframeHeightsIn(host) {
-        var ifs = host.querySelectorAll('iframe[src*="widget-frame.html"]');
-        var out = [];
-        for (var i = 0; i < ifs.length; i++) {
-            var fr = ifs[i];
-            var h = fr.offsetHeight || parseInt(String(fr.style.height || ''), 10);
-            if (!h || !isFinite(h)) h = Math.round(fr.getBoundingClientRect().height) || 0;
-            if (h > 0) out.push(h);
-        }
-        return out;
-    }
-
-    function wgMeasureHostIframeAwareHeight(host) {
-        if (!host) return 0;
-        var phHeights = wgCollectPlaceholderHeightsIn(host);
-        var phs = host.querySelectorAll('.wg-block-placeholder, img.wg-ph-skin');
-        var saved = [];
-        var i;
-        for (i = 0; i < phs.length; i++) {
-            saved.push({ el: phs[i], display: phs[i].style.display });
-            phs[i].style.display = 'none';
-        }
-        var prevH = host.style.height;
-        var prevO = host.style.overflow;
-        var prevM = host.style.maxHeight;
-        host.style.height = 'auto';
-        host.style.overflow = 'visible';
-        host.style.maxHeight = 'none';
-        var scrollH = host.scrollHeight || 0;
-        var iframeHeights = wgCollectIframeHeightsIn(host);
-        for (i = 0; i < saved.length; i++) saved[i].el.style.display = saved[i].display;
-        host.style.height = prevH;
-        host.style.overflow = prevO;
-        host.style.maxHeight = prevM;
-        return wgMeasureIframeAwareHeightPure(scrollH, phHeights, iframeHeights);
-    }
-
-    function wgFindSeemoreToggleNear(el) {
-        if (!el) return { btn: null, wrap: null };
-        var scopes = [el, el.parentElement];
-        var s;
-        for (s = 0; s < scopes.length; s++) {
-            var scope = scopes[s];
-            if (!scope || !scope.querySelector) continue;
-            try {
-                var btn = scope.querySelector(SEEMORE_TOGGLE_QUERY);
-                if (btn) {
-                    var wrap =
-                        (btn.closest && btn.closest('[class*="expandable"]')) ||
-                        scope.closest('[class*="expandable"]') ||
-                        null;
-                    return { btn: btn, wrap: wrap };
-                }
-            } catch (eQ) {}
-        }
-        return { btn: null, wrap: null };
-    }
-
-    function wgFindDescriptionHostFromIframe(iframe) {
-        var el = iframe && iframe.parentElement;
-        var fallback = null;
-        for (var depth = 0; el && el !== document.body && depth < 18; depth++) {
-            if (el.querySelector && el.querySelector('iframe[src*="widget-frame.html"]')) {
-                if (!fallback) fallback = el;
-                if (wgNodeLooksLikeDescriptionHost(el)) return el;
-            }
-            el = el.parentElement;
-        }
-        return fallback || (iframe && iframe.parentElement);
-    }
-
-    function wgShowSeemoreControl(btn) {
-        if (!btn) return;
-        if (btn.classList) {
-            btn.classList.remove('d-none', 'hidden', 'is-hidden', 'wg-hidden');
-        }
-        btn.style.removeProperty('display');
-        btn.removeAttribute('hidden');
-        btn.setAttribute('aria-hidden', 'false');
-    }
-
-    /**
-     * Đồng bộ nút「Xem thêm」theo chiều cao iframe thật (theme thường đo lúc còn placeholder).
-     */
-    function wgSumWidgetIframeHeightsInHost(host, fallbackH) {
-        var sum = 0;
-        if (host && host.querySelectorAll) {
-            var ifs = host.querySelectorAll('iframe[src*="widget-frame.html"]');
-            for (var i = 0; i < ifs.length; i++) {
-                var fr = ifs[i];
-                var h =
-                    parseInt(String(fr.style.height || ''), 10) ||
-                    fr.offsetHeight ||
-                    Math.round(fr.getBoundingClientRect().height) ||
-                    0;
-                if (h > 0) sum += h;
-            }
-        }
-        if (sum <= 0 && fallbackH > 0) sum = fallbackH;
-        return sum;
-    }
-
-    function wgShouldApplySnippetHostCollapse(hasThemeToggle) {
-        return !hasThemeToggle;
-    }
-
-    function wgSyncSeemoreFromIframe(iframe, iframeHeight) {
-        if (!iframe || !iframeHeight || iframeHeight <= 0) return;
-
-        var host = wgFindDescriptionHostFromIframe(iframe);
-        if (!host) return;
-
-        var iframeSum = wgSumWidgetIframeHeightsInHost(host, iframeHeight);
-        var contentHeight = wgMeasureHostIframeAwareHeight(host);
-        contentHeight = Math.max(contentHeight, iframeSum, iframeHeight);
-
-        var computed = window.getComputedStyle(host);
-        var captured = parseFloat(iframe.dataset.wgCollapseThreshold || '');
-        var threshold = wgResolveCollapseThresholdPx(contentHeight, [
-            isFinite(captured) ? captured : null,
-            parseFloat(host.style.height),
-            parseFloat(host.style.maxHeight),
-            parseFloat(computed.height),
-            parseFloat(computed.maxHeight),
-        ]);
-
-        var toggle = wgFindSeemoreToggleNear(host);
-        if (!toggle.btn) {
-            toggle = wgFindSeemoreToggleNear(host.parentElement);
-        }
-
-        if (contentHeight <= threshold) return;
-
-        var hasThemeToggle = !!toggle.btn;
-        var opened = toggle.wrap && toggle.wrap.classList && toggle.wrap.classList.contains('opened');
-
-        if (hasThemeToggle) wgShowSeemoreControl(toggle.btn);
-
-        if (!opened && wgShouldApplySnippetHostCollapse(hasThemeToggle)) {
-            host.style.height = threshold + 'px';
-            host.style.overflow = 'hidden';
-            host.style.maxHeight = 'none';
-        }
-
-        try {
-            document.dispatchEvent(
-                new CustomEvent('wg-seemore-synced', {
-                    detail: { contentHeightPx: contentHeight, thresholdPx: threshold },
-                }),
-            );
-        } catch (eEv) {}
-        var jq = window.jQuery || window.$;
-        if (jq && jq.fn) {
-            try {
-                jq(document).trigger('wg:seemore-synced', [{ contentHeightPx: contentHeight, thresholdPx: threshold }]);
-            } catch (eJq) {}
-        }
-        wgRerunThemeExpandableDesc(threshold, contentHeight);
-    }
-
-    /** Gọi lại logic seemore theme sau iframe có height — không hardcode ngưỡng px. */
-    function wgRerunThemeExpandableDesc(thresholdPx, contentHeightPx) {
-        var th = thresholdPx;
-        var contentH = contentHeightPx || 0;
-        if (!isFinite(th) || th <= 0) {
-            th = wgResolveCollapseThresholdPx(contentH, []);
-        }
-        try {
-            var jq = window.jQuery || window.$;
-            if (jq && jq.fn && contentH > th) {
-                jq('.expandable-content_toggle').removeClass('d-none hidden is-hidden');
-            }
-        } catch (eJqDesc) {}
-        var fns = [];
-        if (window.theme && typeof window.theme.expandableDescProduct === 'function') {
-            fns.push(window.theme.expandableDescProduct);
-        }
-        try {
-            if (
-                window.Haravan &&
-                window.Haravan.theme &&
-                typeof window.Haravan.theme.expandableDescProduct === 'function'
-            ) {
-                fns.push(window.Haravan.theme.expandableDescProduct);
-            }
-        } catch (eHrv) {}
-        for (var fi = 0; fi < fns.length; fi++) {
-            try {
-                fns[fi].call(window.theme || window);
-            } catch (eFn) {}
-        }
-    }
-
-    var wgSeemoreSyncTimers = Object.create(null);
-
-    function wgScheduleSeemoreSync(iframe, h) {
-        if (!iframe || !h || h <= 0) return;
-        var timerKey = iframe.dataset.wgPhKey || iframe.src || 'wgiframe';
-        if (wgSeemoreSyncTimers[timerKey]) {
-            clearTimeout(wgSeemoreSyncTimers[timerKey]);
-            wgSeemoreSyncTimers[timerKey] = null;
-        }
-
-        function runOnce() {
-            function measureAndSync() {
-                requestAnimationFrame(function() {
-                    requestAnimationFrame(function() {
-                        var liveH =
-                            parseInt(String(iframe.style.height || ''), 10) ||
-                            iframe.offsetHeight ||
-                            Math.round(iframe.getBoundingClientRect().height) ||
-                            h;
-                        if (liveH > 0) wgSyncSeemoreFromIframe(iframe, liveH);
-                    });
-                });
-            }
-            measureAndSync();
-            try {
-                if (document.fonts && document.fonts.ready && typeof document.fonts.ready.then === 'function') {
-                    document.fonts.ready.then(measureAndSync).catch(function() {});
-                }
-            } catch (eFonts) {}
-        }
-
-        runOnce();
-        var delays = [80, 200, 500, 1200, 2500];
-        for (var d = 0; d < delays.length; d++) {
-            (function(ms, key) {
-                wgSeemoreSyncTimers[key] = setTimeout(function() {
-                    wgSeemoreSyncTimers[key] = null;
-                    runOnce();
-                }, ms);
-            })(delays[d], timerKey + ':' + delays[d]);
-        }
-    }
-
-    function wgScheduleSeemoreSyncAll() {
-        var ifs = document.querySelectorAll('iframe[src*="widget-frame.html"]');
-        for (var i = 0; i < ifs.length; i++) {
-            var fr = ifs[i];
-            var css = fr.style.cssText || '';
-            if (css.indexOf('position:fixed') !== -1 && css.indexOf('left:-9999') !== -1) continue;
-            if (fr.parentNode === document.body && fr.dataset.wgPreload === '1') continue;
-            var h =
-                parseInt(String(fr.style.height || ''), 10) ||
-                fr.offsetHeight ||
-                Math.round(fr.getBoundingClientRect().height) ||
-                0;
-            if (h > 0) wgScheduleSeemoreSync(fr, h);
-        }
-    }
-
     function wgOnIframeHeightApplied(fr, h) {
         if (!fr || !h) return;
-        var prevH = parseFloat(fr.dataset.wgLastH || '0');
-        var needFix = fr.dataset.wgMaxFixed !== '1' || h > prevH + 50;
-
         fr.style.height = h + 'px';
         if (!fr.style.transition) fr.style.transition = 'height 0.18s ease, opacity 0.12s ease';
-
         if (fr.dataset.wgPending === '1') {
             fr.dataset.wgPending = '0';
             fr.style.opacity = '1';
         }
-        if (needFix) {
-            wgAutoFixAncestorMaxHeight(fr, h);
-            fr.dataset.wgMaxFixed = '1';
+        if (fr.dataset.wgPreload === '1') {
+            fr.dataset.wgPreload = '0';
+            fr.style.opacity = '1';
+            fr.style.visibility = 'visible';
+            fr.style.pointerEvents = '';
         }
-        wgScheduleSeemoreSync(fr, h);
         fr.dataset.wgLastH = String(h);
+        wgWarnIfIframeClipped(fr, h);
     }
 
     function wgFinalizeStorefrontWidgetDom() {
@@ -959,6 +633,7 @@
         var cid = cfg.cid || '';
         var org = cfg.org || '';
         var bid = cfg.bid || '';
+        if (ct === 'article' && !bid) bid = wgTryResolveBlogIdFromStorefront();
         if (!app || !ct || !cid || !org) return null;
         wgPreconnectApp(app);
         var params = new URLSearchParams({
@@ -1008,36 +683,7 @@
         if (ph.parentNode) ph.parentNode.removeChild(ph);
         wgApplyIframeLayout(iframe, heightPx);
         wgFinalizeStorefrontWidgetDom();
-        wgBindIframeSeemoreObserver(iframe);
         wgOnIframeHeightApplied(iframe, heightPx);
-        wgScheduleSeemoreSyncAll();
-    }
-
-    function wgBindIframeSeemoreObserver(iframe) {
-        if (!iframe || iframe.dataset.wgSeemoreRo === '1') return;
-        iframe.dataset.wgSeemoreRo = '1';
-        function syncFromLiveHeight() {
-            var liveH =
-                parseInt(String(iframe.style.height || ''), 10) ||
-                iframe.offsetHeight ||
-                Math.round(iframe.getBoundingClientRect().height) ||
-                0;
-            if (liveH > 0) wgScheduleSeemoreSync(iframe, liveH);
-        }
-        if (typeof ResizeObserver !== 'undefined') {
-            try {
-                var ro = new ResizeObserver(syncFromLiveHeight);
-                ro.observe(iframe);
-            } catch (eRo) {}
-        }
-        if (typeof IntersectionObserver !== 'undefined') {
-            try {
-                var io = new IntersectionObserver(function(entries) {
-                    if (entries[0] && entries[0].isIntersecting) syncFromLiveHeight();
-                }, { threshold: 0.01 });
-                io.observe(iframe);
-            } catch (eIo) {}
-        }
     }
 
     function wgFindPreloadEntryByIframe(iframe) {
@@ -1152,7 +798,6 @@
         wgRemoveEditorCarets();
         wgUnwrapWidgetEmbeds();
         wgFinalizeStorefrontWidgetDom();
-        wgScheduleSeemoreSyncAll();
         wgDebugPendingPlaceholders();
     }
 
@@ -2008,7 +1653,6 @@
                 return;
             }
         }
-        wgBindIframeSeemoreObserver(fr3);
         wgOnIframeHeightApplied(fr3, h);
     });
 
@@ -2031,18 +1675,10 @@
                 }
             }, 120);
         }
-        window.addEventListener('resize', function() {
-            pingAllFrames();
-            setTimeout(wgScheduleSeemoreSyncAll, 150);
-        }, { passive: true });
+        window.addEventListener('resize', pingAllFrames, { passive: true });
         window.addEventListener('orientationchange', function() {
             setTimeout(pingAllFrames, 100);
             setTimeout(pingAllFrames, 400);
-            setTimeout(wgScheduleSeemoreSyncAll, 500);
-        }, { passive: true });
-        window.addEventListener('load', function() {
-            setTimeout(wgScheduleSeemoreSyncAll, 100);
-            setTimeout(wgScheduleSeemoreSyncAll, 800);
         }, { passive: true });
     }
 
@@ -2082,8 +1718,5 @@
             wgInjectIframesFromPlaceholders();
         };
         window.wgOnIframeHeightApplied = wgOnIframeHeightApplied;
-        window.wgAutoFixAncestorMaxHeight = wgAutoFixAncestorMaxHeight;
-        window.wgSyncSeemoreFromIframe = wgSyncSeemoreFromIframe;
-        window.wgScheduleSeemoreSyncAll = wgScheduleSeemoreSyncAll;
     } catch (eWg) {}
 })();

@@ -232,7 +232,7 @@ export function ProductPicker({
       </div>
 
       {showSelectedProducts ? (
-        <div className="flex min-h-0 flex-[0.633] flex-col bg-white">
+        <div className="flex shrink-0 flex-col border-t border-slate-200 bg-white">
           <SelectedProductsAccordion
             blockIndex1={selectedBlockIndex1}
             products={selectedInBlock}

@@ -176,3 +176,20 @@ export async function replaceBlocksForContent(
 
   return (data ?? []).map((r) => mapRow(r as Record<string, unknown>));
 }
+
+/** Sửa `products_cache` trên DB khi đã có `product_ids` nhưng cache lưu thiếu/rỗng. */
+export async function patchBlocksProductsCache(
+  orgId: string,
+  blocks: WidgetBlockRow[],
+): Promise<void> {
+  const admin = getSupabaseAdmin();
+  const now = new Date().toISOString();
+  for (const b of blocks) {
+    const { error } = await admin
+      .from('widget_blocks')
+      .update({ products_cache: b.products_cache, updated_at: now })
+      .eq('org_id', orgId)
+      .eq('id', b.id);
+    if (error) throw error;
+  }
+}

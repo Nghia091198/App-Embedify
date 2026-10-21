@@ -1,11 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AboutTab } from '@/components/AboutTab';
+import { HistoryDropdown } from '@/components/HistoryDropdown';
 import { SettingsTab } from '@/components/settings/SettingsTab';
+import { api, onUnauthorized } from '@/lib/apiClient';
+import { type AppView, navigateAppView, parseAppViewFromSearch } from '@/lib/appViewQuery';
 import { APP_INFO } from '@/lib/appVersion';
+import { HistoryPage } from '@/pages/HistoryPage';
 import { MainPage } from '@/pages/MainPage';
 import { WIDGET_DEFAULTS } from '@/lib/widgetDefaults';
 
-type Tab = 'content' | 'settings' | 'about';
+type Tab = AppView;
 
 type Me = {
   orgid?: string | null;
@@ -16,8 +20,33 @@ type Me = {
 };
 
 export function App() {
-  const [tab, setTab] = useState<Tab>('content');
+  const [tab, setTab] = useState<Tab>(() =>
+    typeof window !== 'undefined' ? parseAppViewFromSearch(window.location.search) : 'content',
+  );
+  const [historyOpen, setHistoryOpen] = useState(false);
+
+  const goToView = useCallback((next: Tab) => {
+    navigateAppView(next);
+    setTab(next);
+  }, []);
+
+  useEffect(() => {
+    const view = parseAppViewFromSearch(window.location.search);
+    if (view === 'content') return;
+    navigateAppView(view, { rememberContentBeforeLeave: false });
+  }, []);
   const [me, setMe] = useState<Me | null | false>(false);
+  const [settingsMounted, setSettingsMounted] = useState(false);
+  const [historyMounted, setHistoryMounted] = useState(false);
+
+  const headerTitle =
+    tab === 'content'
+      ? 'Nội dung'
+      : tab === 'settings'
+        ? 'Thiết lập'
+        : tab === 'history'
+          ? 'Lịch sử'
+          : 'Về chúng tôi';
 
   const oauthError = useMemo(() => {
     if (typeof window === 'undefined') return null;
@@ -26,24 +55,27 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
+    const ctrl = new AbortController();
     void (async () => {
-      try {
-        const r = await fetch('/api/auth/me', { credentials: 'include' });
-        if (!r.ok) {
-          if (!cancelled) setMe(null);
-          return;
-        }
-        const j = (await r.json()) as Me;
-        if (!cancelled) setMe(j);
-      } catch {
-        if (!cancelled) setMe(null);
-      }
+      const r = await api.get<Me>('/api/auth/me', { signal: ctrl.signal });
+      if (r.error === 'aborted') return;
+      setMe(r.ok && r.data ? r.data : null);
     })();
-    return () => {
-      cancelled = true;
-    };
+    return () => ctrl.abort();
   }, []);
+
+  /**
+   * 401 từ bất kỳ /api/* nào (session bị xoá / cookie hết hạn giữa chừng)
+   * → đưa về trạng thái chưa đăng nhập, effect bên dưới sẽ chuyển sang /api/auth/install.
+   */
+  useEffect(
+    () =>
+      onUnauthorized((url) => {
+        if (url.startsWith('/api/auth/me')) return;
+        setMe((prev) => (prev ? null : prev));
+      }),
+    [],
+  );
 
   useEffect(() => {
     if (me === false) return;
@@ -54,6 +86,20 @@ export function App() {
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
     window.location.replace(`/api/auth/install${suffix}`);
   }, [me, oauthError]);
+
+  useEffect(() => {
+    if (tab === 'settings') setSettingsMounted(true);
+    if (tab === 'history') setHistoryMounted(true);
+  }, [tab]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      setTab(parseAppViewFromSearch(window.location.search));
+      setHistoryOpen(false);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   if (me === false) {
     return (
@@ -88,7 +134,7 @@ export function App() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-white">
+    <div className="flex min-h-screen h-screen flex-col bg-white">
       <header className="grid grid-cols-[1fr_auto_1fr] items-center border-b border-slate-200 px-4 py-3">
         <div className="flex items-center gap-3">
           <img src="/favicon.svg" alt="Embedify" className="h-10 w-10" />
@@ -100,9 +146,7 @@ export function App() {
         <div className="relative justify-self-center">
           <div className="relative inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-emerald-50 via-white to-emerald-50 px-5 py-1.5 ring-1 ring-emerald-100 shadow-sm">
             <span className="size-1.5 rounded-full bg-[#1d9e75]" />
-            <h2 className="text-sm font-bold tracking-wide text-slate-900">
-              {tab === 'content' ? 'Nội dung' : tab === 'settings' ? 'Thiết lập' : 'Về chúng tôi'}
-            </h2>
+            <h2 className="text-sm font-bold tracking-wide text-slate-900">{headerTitle}</h2>
             <span className="size-1.5 rounded-full bg-[#1d9e75]" />
           </div>
           <span
@@ -114,7 +158,10 @@ export function App() {
           <nav className="flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
             <button
               type="button"
-              onClick={() => setTab('content')}
+              onClick={() => {
+                setHistoryOpen(false);
+                goToView('content');
+              }}
               className={
                 tab === 'content'
                   ? 'rounded-md bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 shadow-sm'
@@ -125,7 +172,10 @@ export function App() {
             </button>
             <button
               type="button"
-              onClick={() => setTab('settings')}
+              onClick={() => {
+                setHistoryOpen(false);
+                goToView('settings');
+              }}
               className={
                 tab === 'settings'
                   ? 'rounded-md bg-white px-3 py-1.5 text-xs font-semibold text-slate-900 shadow-sm'
@@ -134,13 +184,22 @@ export function App() {
             >
               Thiết lập
             </button>
+
+            <HistoryDropdown
+              open={historyOpen}
+              onOpenChange={setHistoryOpen}
+              onViewAll={() => {
+                setHistoryOpen(false);
+                goToView('history');
+              }}
+            />
           </nav>
 
           <div className="h-5 w-px bg-slate-200" aria-hidden />
 
           <button
             type="button"
-            onClick={() => setTab('about')}
+            onClick={() => goToView('about')}
             className={
               tab === 'about'
                 ? 'rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-900 transition-colors'
@@ -162,13 +221,25 @@ export function App() {
         </div>
       </header>
       <main className="flex-1 overflow-hidden">
-        {tab === 'content' ? (
-          <MainPage shopDomain={me.shop_domain ?? null} />
-        ) : tab === 'settings' ? (
-          <SettingsTab onBackToContent={() => setTab('content')} />
-        ) : (
-          <AboutTab />
+        <div className={tab === 'content' ? 'h-full' : 'hidden'}>
+          <MainPage shopDomain={me.shop_domain ?? null} urlSyncActive={tab === 'content'} />
+        </div>
+
+        {(tab === 'settings' || settingsMounted) && (
+          <div className={tab === 'settings' ? 'h-full' : 'hidden'}>
+            <SettingsTab onBackToContent={() => goToView('content')} />
+          </div>
         )}
+
+        {(tab === 'history' || historyMounted) && (
+          <div className={tab === 'history' ? 'h-full' : 'hidden'}>
+            <HistoryPage onBack={() => goToView('content')} />
+          </div>
+        )}
+
+        <div className={tab === 'about' ? 'h-full' : 'hidden'}>
+          <AboutTab />
+        </div>
       </main>
     </div>
   );

@@ -50,7 +50,7 @@ function handleWebhookPost(req: Request & { rawBody?: Buffer }, res: Response): 
   });
 
   void dispatchWebhook(topic, req, res).catch((err: unknown) => {
-    console.error('[webhook] dispatch failed:', topic, err);
+    logger.error('webhook dispatch failed', { topic, err });
   });
 }
 

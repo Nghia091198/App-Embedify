@@ -240,3 +240,42 @@ export interface ProductCustomCollectionItem {
   title: string;
   handle: string;
 }
+
+export type WidgetBlockHistoryAction = 'added' | 'removed' | 'updated';
+
+export type ProductHistoryChangeType = 'product_added' | 'product_removed' | 'product_moved';
+
+export interface ProductHistoryChange {
+  type: ProductHistoryChangeType;
+  product_id: string;
+  product_title: string;
+  from_index?: number;
+  to_index?: number;
+}
+
+export interface WidgetBlockHistoryItem {
+  id: string;
+  content_type: WidgetContentType;
+  content_id: string;
+  content_title: string;
+  action: WidgetBlockHistoryAction;
+  block_index: number;
+  block_label: string;
+  message: string;
+  content_thumbnail: string | null;
+  actor_name: string | null;
+  actor_email: string | null;
+  product_changes: ProductHistoryChange[];
+  created_at: string;
+}
+
+export interface WidgetBlockHistoryListResponse {
+  items: WidgetBlockHistoryItem[];
+  total: number;
+  limit: number;
+  offset: number;
+  /** Mail người thao tác từ shop_info — hover「Thực hiện bởi」 */
+  operator_email?: string | null;
+  /** @deprecated dùng operator_email */
+  shop_email?: string | null;
+}

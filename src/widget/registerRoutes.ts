@@ -1,9 +1,26 @@
 import type { NextFunction, Request, Response } from 'express';
 import express from 'express';
 import { storefrontCartAddProxy } from '../api/storefrontProxy.js';
-import { getHaravanSessionByOrgId } from '../db/sessionStore.js';
+import { getHaravanSessionByOrgId, updateSessionShopInfo } from '../db/sessionStore.js';
+import type { HaravanSessionRow } from '../db/sessionStore.js';
 import { getSupabaseAdmin } from '../db/client.js';
-import { listBlocksForContent, replaceBlocksForContent } from '../db/widgetBlocks.js';
+import { enrichBlockHistoryItems } from '../db/widgetBlockHistoryEnrich.js';
+import { insertBlockHistoryEvents, listBlockHistory } from '../db/widgetBlockHistory.js';
+import {
+  listBlocksForContent,
+  patchBlocksProductsCache,
+  replaceBlocksForContent,
+} from '../db/widgetBlocks.js';
+import {
+  configuredBlocksByType,
+  hasConfiguredContent,
+  listDistinctConfiguredContentKeys,
+  paginateConfiguredKeys,
+} from '../db/widgetBlocksConfigured.js';
+import { hydrateConfiguredContentItems } from '../lib/hydrateConfiguredContentList.js';
+import { computeBlockSaveEvents } from '../lib/blockHistoryDiff.js';
+import { resolveContentRepresentativeThumbnail } from '../lib/contentRepresentativeThumbnail.js';
+import { emailFromShopInfo, mergeShopInfoEmail } from '../lib/shopInfo.js';
 import {
   clampProductThumbCount,
   getWidgetConfigParsed,
@@ -16,7 +33,8 @@ import { renderBlockHtml } from '../lib/blockRenderer.js';
 import { resolveWidgetFontFamily } from '../lib/widgetFont.js';
 import {
   createScriptTag,
-  fetchProductSnapshotsByIds,
+  fetchProductSnapshotsByIdsWithRetry,
+  getHaravanOperatorEmail,
   getArticle,
   haravanJson,
   getPage,
@@ -29,12 +47,19 @@ import {
   listProductsAsContent,
   listProductsPage,
 } from '../lib/haravanApi.js';
+import {
+  blocksNeedProductHydration,
+  collectMissingProductIds,
+  mergeSnapshotsIntoBlocks,
+  waitMs,
+} from '../lib/hydrateBlockProductsCache.js';
 import { hasHaravanWidgetMarkupInHtml } from '../lib/mergeBodyForHaravan.js';
 import { logger } from '../lib/logger.js';
 import { sanitizeThemeColorCss } from '../lib/themeColorSanitize.js';
 import type {
   ProductSnapshot,
   WidgetBlockInput,
+  WidgetBlockRow,
   WidgetContentType,
   WidgetPublicRenderFlags,
 } from '../types/widget.js';
@@ -119,6 +144,53 @@ async function checkContentExistsAndHasBody(
   } catch {
     return 'exists';
   }
+}
+
+/**
+ * Quyết định có xóa orphan blocks không — retry vì Haravan đôi khi trả body rỗng ngay sau khi lưu widget.
+ */
+async function shouldDeleteOrphanBlocks(
+  token: string,
+  type: WidgetContentType,
+  contentId: string,
+  blogId?: string,
+): Promise<boolean> {
+  const attempts = 3;
+  const delayMs = 400;
+  for (let i = 0; i < attempts; i++) {
+    const status = await checkContentExistsAndHasBody(token, type, contentId, blogId);
+    if (status === 'exists') return false;
+    if (status === 'deleted') return true;
+    const body = await fetchHaravanBodyHtml(token, type, contentId, blogId);
+    if (body != null && hasHaravanWidgetMarkupInHtml(body)) return false;
+    if (i < attempts - 1) await waitMs(delayMs * (i + 1));
+  }
+  return true;
+}
+
+async function hydrateBlocksProductCacheServer(
+  token: string,
+  orgId: string,
+  blocks: WidgetBlockRow[],
+  opts?: { repairDb?: boolean },
+): Promise<WidgetBlockRow[]> {
+  if (!blocksNeedProductHydration(blocks)) return blocks;
+  const missing = collectMissingProductIds(blocks);
+  const snaps = await fetchProductSnapshotsByIdsWithRetry(token, missing);
+  const hydrated = mergeSnapshotsIntoBlocks(blocks, snaps);
+  if (opts?.repairDb) {
+    const toPatch = hydrated.filter(
+      (b, i) => (b.products_cache?.length ?? 0) > (blocks[i]?.products_cache?.length ?? 0),
+    );
+    if (toPatch.length > 0) {
+      try {
+        await patchBlocksProductsCache(orgId, toPatch);
+      } catch (e) {
+        logger.warn('patchBlocksProductsCache failed', { org_id: orgId, err: String(e) });
+      }
+    }
+  }
+  return hydrated;
 }
 
 async function fetchHaravanBodyHtml(
@@ -212,10 +284,6 @@ async function getPublicBlocks(req: Request, res: Response): Promise<void> {
     res.status(400).json({ error: 'missing_params' });
     return;
   }
-  if (contentType === 'article' && !blogId) {
-    res.status(400).json({ error: 'blog_id_required' });
-    return;
-  }
   try {
     logger.debug('serve blocks', {
       org_id: orgId,
@@ -224,6 +292,16 @@ async function getPublicBlocks(req: Request, res: Response): Promise<void> {
     });
 
     let rows = await listBlocksForContent(orgId, contentType, contentId);
+
+    let resolvedBlogId = blogId;
+    if (contentType === 'article' && !resolvedBlogId) {
+      const fromRow = rows.find((r) => r.blog_id)?.blog_id;
+      if (fromRow) resolvedBlogId = String(fromRow).trim();
+    }
+    if (contentType === 'article' && !resolvedBlogId) {
+      res.status(400).json({ error: 'blog_id_required' });
+      return;
+    }
 
     if (biRaw !== '' && /^\d+$/.test(biRaw)) {
       const bi = parseInt(biRaw, 10);
@@ -335,31 +413,83 @@ async function adminGetBlocks(req: HaravanRequest, res: Response): Promise<void>
     }
 
     if (rows.length > 0 && (contentType === 'article' || contentType === 'page')) {
-      const status = await checkContentExistsAndHasBody(token, contentType, contentId, blogId);
-      if (status === 'deleted' || status === 'empty_body') {
+      const deleteOrphans = await shouldDeleteOrphanBlocks(token, contentType, contentId, blogId);
+      if (deleteOrphans) {
         await replaceBlocksForContent(orgId, contentType, contentId, []);
         logger.info('orphan blocks cleaned up', {
           org_id: orgId,
           content_type: contentType,
           content_id: contentId,
-          reason: status,
           blocks_removed: rows.length,
         });
         res.setHeader('Cache-Control', 'no-store');
         res.json({
           blocks: [],
           haravan_has_widget_markup,
-          _cleanup: { reason: status, removed: rows.length },
+          _cleanup: { removed: rows.length },
         });
         return;
       }
     }
 
+    const hydrated = await hydrateBlocksProductCacheServer(token, orgId, rows, { repairDb: true });
+
     res.setHeader('Cache-Control', 'no-store');
-    res.json({ blocks: rows, haravan_has_widget_markup });
+    res.json({ blocks: hydrated, haravan_has_widget_markup });
   } catch (err) {
     logger.error('adminGetBlocks error', { org_id: orgId });
-    console.error('[adminGetBlocks]', err);
+    logger.error('adminGetBlocks failed', { err });
+    res.status(500).json({ error: 'internal' });
+  }
+}
+
+async function resolveOperatorEmailForSession(
+  session: HaravanSessionRow,
+  accessToken: string,
+): Promise<string | null> {
+  const cached = emailFromShopInfo(session.shop_info);
+  if (cached) return cached;
+  const fetched = await getHaravanOperatorEmail(accessToken, {
+    sub: session.user_sub,
+    claimEmail: session.user_email,
+  }).catch(() => null);
+  if (!fetched) return null;
+  try {
+    const merged = mergeShopInfoEmail(session.shop_info, fetched);
+    await updateSessionShopInfo(session.id, merged);
+    session.shop_info = merged;
+  } catch {
+    /* giữ email đã fetch cho response dù không ghi DB */
+  }
+  return fetched;
+}
+
+async function adminGetBlockHistory(req: HaravanRequest, res: Response): Promise<void> {
+  const session = req.haravanSession;
+  const orgId = session?.orgid;
+  const token = session?.access_token;
+  if (!orgId || !session || !token) {
+    res.status(403).json({ error: 'no_org' });
+    return;
+  }
+  const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit ?? '10'), 10) || 10));
+  const offset = Math.max(0, parseInt(String(req.query.offset ?? '0'), 10) || 0);
+  try {
+    const operatorEmail = await resolveOperatorEmailForSession(session, token);
+    const { items, total } = await listBlockHistory(orgId, { limit, offset });
+    const enriched = await enrichBlockHistoryItems(orgId, items, token);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      items: enriched,
+      total,
+      limit,
+      offset,
+      operator_email: operatorEmail,
+      shop_email: operatorEmail,
+    });
+  } catch (err) {
+    logger.error('adminGetBlockHistory error', { org_id: orgId });
+    logger.error('adminGetBlockHistory failed', { err });
     res.status(500).json({ error: 'internal' });
   }
 }
@@ -407,7 +537,9 @@ async function adminPostBlocks(req: HaravanRequest, res: Response): Promise<void
           ? ''
           : String(rawTitle).trim();
     const snapshots =
-      product_ids.length > 0 ? await fetchProductSnapshotsByIds(token, product_ids) : [];
+      product_ids.length > 0
+        ? await fetchProductSnapshotsByIdsWithRetry(token, product_ids)
+        : [];
     blocksInput.push({
       block_index: Number(b.block_index ?? i),
       title: titleTrimmed.length > 0 ? titleTrimmed : null,
@@ -423,8 +555,56 @@ async function adminPostBlocks(req: HaravanRequest, res: Response): Promise<void
     });
   }
 
+  const contentTitle = String(req.body?.content_title ?? '').trim();
+  let beforeBlocks: Awaited<ReturnType<typeof listBlocksForContent>> = [];
   try {
-    const saved = await replaceBlocksForContent(orgId, contentType, contentId, blocksInput, blogId);
+    beforeBlocks = await listBlocksForContent(orgId, contentType, contentId);
+  } catch {
+    beforeBlocks = [];
+  }
+
+  try {
+    let saved = await replaceBlocksForContent(orgId, contentType, contentId, blocksInput, blogId);
+    saved = await hydrateBlocksProductCacheServer(token, orgId, saved, { repairDb: true });
+
+    let historyEvents = 0;
+    let historyError: string | undefined;
+    try {
+      const events = computeBlockSaveEvents(beforeBlocks, saved);
+      const contentThumbnail = await resolveContentRepresentativeThumbnail(
+        token,
+        contentType,
+        contentId,
+        {
+          explicit: String(req.body?.content_thumbnail ?? ''),
+          blogId,
+        },
+      );
+      const session = req.haravanSession;
+      const historyActorEmail =
+        session && token ? await resolveOperatorEmailForSession(session, token) : null;
+      await insertBlockHistoryEvents(orgId, {
+        content_type: contentType,
+        content_id: contentId,
+        content_title: contentTitle,
+        content_thumbnail: contentThumbnail,
+        actor_name: session?.orgname ?? session?.user_name ?? null,
+        actor_email: historyActorEmail,
+        events,
+      });
+      historyEvents = events.length;
+      if (events.length > 0) {
+        logger.info('block history written', {
+          org_id: orgId,
+          content_id: contentId,
+          count: events.length,
+        });
+      }
+    } catch (histErr) {
+      historyError = histErr instanceof Error ? histErr.message : String(histErr);
+      logger.warn('block history insert failed', { org_id: orgId, err: historyError });
+      logger.error('block-history write failed', { err: histErr });
+    }
 
     logger.info('blocks saved to DB', {
       org_id: orgId,
@@ -480,10 +660,18 @@ async function adminPostBlocks(req: HaravanRequest, res: Response): Promise<void
     }
 
     res.setHeader('Cache-Control', 'no-store');
-    res.json({ ok: true, blocks: saved, haravan_touched, haravan_touch_error, haravan_embed });
+    res.json({
+      ok: true,
+      blocks: saved,
+      haravan_touched,
+      haravan_touch_error,
+      haravan_embed,
+      history_events: historyEvents,
+      history_error: historyError,
+    });
   } catch (err) {
     logger.error('adminPostBlocks error', { org_id: orgId });
-    console.error('[adminPostBlocks]', err);
+    logger.error('adminPostBlocks failed', { err });
     res.status(500).json({ error: 'internal' });
   }
 }
@@ -561,7 +749,7 @@ async function adminCleanupOrphanBlocks(req: HaravanRequest, res: Response): Pro
     });
   } catch (err) {
     logger.error('adminCleanupOrphanBlocks error', { org_id: orgId });
-    console.error('[adminCleanupOrphanBlocks]', err);
+    logger.error('adminCleanupOrphanBlocks failed', { err });
     res.status(500).json({ error: 'internal' });
   }
 }
@@ -572,8 +760,13 @@ async function adminGetConfig(req: HaravanRequest, res: Response): Promise<void>
     res.status(403).json({ error: 'no_org' });
     return;
   }
-  const [config, rows] = await Promise.all([getWidgetConfigParsed(orgId), getWidgetConfigRows(orgId)]);
-  res.json({ config, raw: rows });
+  const [config, rows, configured_blocks] = await Promise.all([
+    getWidgetConfigParsed(orgId),
+    getWidgetConfigRows(orgId),
+    configuredBlocksByType(orgId),
+  ]);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ config, raw: rows, configured_blocks });
 }
 
 async function adminPostConfig(req: HaravanRequest, res: Response): Promise<void> {
@@ -652,6 +845,56 @@ async function adminPostConfig(req: HaravanRequest, res: Response): Promise<void
   res.json({ ok: true, config });
 }
 
+async function adminContentsWithBlocksHas(req: HaravanRequest, res: Response): Promise<void> {
+  const orgId = req.haravanSession?.orgid;
+  if (!orgId) {
+    res.status(403).json({ error: 'no_org' });
+    return;
+  }
+  const contentType = parseContentType(String(req.query.type ?? ''));
+  if (!contentType) {
+    res.status(400).json({ error: 'bad_params' });
+    return;
+  }
+  try {
+    const has = await hasConfiguredContent(orgId, contentType);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ has });
+  } catch (err) {
+    logger.error('adminContentsWithBlocksHas error', { org_id: orgId });
+    logger.error('adminContentsWithBlocksHas failed', { err });
+    res.status(500).json({ error: 'internal' });
+  }
+}
+
+async function adminListContentsWithBlocks(req: HaravanRequest, res: Response): Promise<void> {
+  const orgId = req.haravanSession?.orgid;
+  const token = req.haravanSession?.access_token;
+  if (!orgId || !token) {
+    res.status(403).json({ error: 'no_org' });
+    return;
+  }
+  const contentType = parseContentType(String(req.query.type ?? ''));
+  if (!contentType) {
+    res.status(400).json({ error: 'bad_params' });
+    return;
+  }
+  const page = Math.max(1, Number(req.query.page ?? 1));
+  const pageSize = Math.min(50, Math.max(1, Number(req.query.page_size ?? 20)));
+
+  try {
+    const keys = await listDistinctConfiguredContentKeys(orgId, contentType);
+    const { slice, has_more, total } = paginateConfiguredKeys(keys, page, pageSize);
+    const items = await hydrateConfiguredContentItems(token, contentType, slice);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ items, page, page_size: pageSize, has_more, total });
+  } catch (err) {
+    logger.error('adminListContentsWithBlocks error', { org_id: orgId });
+    logger.error('adminListContentsWithBlocks failed', { err });
+    res.status(500).json({ error: 'internal' });
+  }
+}
+
 async function adminListContents(req: HaravanRequest, res: Response): Promise<void> {
   const orgId = req.haravanSession?.orgid;
   const token = req.haravanSession?.access_token;
@@ -665,6 +908,7 @@ async function adminListContents(req: HaravanRequest, res: Response): Promise<vo
   const cfg = await getWidgetConfigParsed(orgId);
   if (type === 'page') {
     const data = await listPagesContent(token, page, 20, q);
+    res.setHeader('Cache-Control', 'no-store');
     res.json(data);
     return;
   }
@@ -673,10 +917,12 @@ async function adminListContents(req: HaravanRequest, res: Response): Promise<vo
     if (!cfg.show_hidden_products) {
       data.items = data.items.filter((i) => i.published !== false);
     }
+    res.setHeader('Cache-Control', 'no-store');
     res.json(data);
     return;
   }
   const data = await listArticlesAggregated(token, page, 20, q);
+  res.setHeader('Cache-Control', 'no-store');
   res.json(data);
 }
 
@@ -712,6 +958,7 @@ async function adminListProducts(req: HaravanRequest, res: Response): Promise<vo
   if (!cfg.show_hidden_products) {
     items = items.filter((p) => p.published !== false);
   }
+  res.setHeader('Cache-Control', 'no-store');
   res.json({ items, page: data.page, page_size: data.page_size, has_more: data.has_more });
 }
 
@@ -729,7 +976,7 @@ async function adminProductSnapshots(req: HaravanRequest, res: Response): Promis
     return;
   }
   const max = 50;
-  const snapshots = await fetchProductSnapshotsByIds(token, ids.slice(0, max));
+  const snapshots = await fetchProductSnapshotsByIdsWithRetry(token, ids.slice(0, max));
   res.json({ snapshots });
 }
 
@@ -836,12 +1083,15 @@ export function registerWidgetRoutes(app: express.Express): void {
   );
 
   app.get('/api/admin/blocks/:contentType/:contentId', loadHaravanSession, asyncMw(adminGetBlocks));
+  app.get('/api/admin/block-history', loadHaravanSession, asyncMw(adminGetBlockHistory));
   app.post('/api/admin/blocks', json, loadHaravanSession, asyncMw(adminPostBlocks));
   app.post('/api/admin/cleanup-orphan-blocks', json, loadHaravanSession, asyncMw(adminCleanupOrphanBlocks));
 
   app.get('/api/admin/config', loadHaravanSession, asyncMw(adminGetConfig));
   app.post('/api/admin/config', json, loadHaravanSession, asyncMw(adminPostConfig));
 
+  app.get('/api/admin/contents-with-blocks/has', loadHaravanSession, asyncMw(adminContentsWithBlocksHas));
+  app.get('/api/admin/contents-with-blocks', loadHaravanSession, asyncMw(adminListContentsWithBlocks));
   app.get('/api/admin/contents', loadHaravanSession, asyncMw(adminListContents));
   app.get('/api/admin/products', loadHaravanSession, asyncMw(adminListProducts));
   app.get('/api/admin/product-collections', loadHaravanSession, asyncMw(adminListProductCollections));

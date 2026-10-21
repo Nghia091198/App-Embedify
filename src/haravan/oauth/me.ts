@@ -1,5 +1,6 @@
 import type { Response } from 'express';
 import { getShopDomain } from '../../lib/haravanApi.js';
+import { emailFromShopInfo } from '../../lib/shopInfo.js';
 import type { HaravanRequest } from '../authMiddleware.js';
 
 function shopDomainFromSessionShopInfo(shopInfo: unknown): string | null {
@@ -35,5 +36,7 @@ export async function meHandler(req: HaravanRequest, res: Response): Promise<voi
     orgid: s.orgid,
     orgname: s.orgname,
     shop_domain: shopDomain,
+    shop_email: emailFromShopInfo(s.shop_info),
+    operator_email: emailFromShopInfo(s.shop_info),
   });
 }

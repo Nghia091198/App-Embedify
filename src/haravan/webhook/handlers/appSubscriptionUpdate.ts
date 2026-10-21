@@ -2,6 +2,7 @@ import type { Request } from 'express';
 import { logger } from '../../../lib/logger.js';
 import { getSupabaseAdmin } from '../../../db/client.js';
 import { WIDGET_DEFAULTS } from '../../../lib/widgetDefaults.js';
+import { parseWebhookOrgIdFromRequest } from '../parseWebhookOrgId.js';
 
 interface HaravanSubscriptionWebhook {
   org_id?: string | number;
@@ -31,15 +32,6 @@ interface HaravanSubscriptionWebhook {
   };
 }
 
-function parseOrgId(body: unknown): string | null {
-  if (!body || typeof body !== 'object') return null;
-  const b = body as Record<string, unknown>;
-  const v = b.org_id ?? b.orgid ?? b.organization_id;
-  if (typeof v === 'string' && v.trim()) return v.trim();
-  if (typeof v === 'number') return String(v);
-  return null;
-}
-
 function normalizePayload(body: HaravanSubscriptionWebhook): {
   id: string | null;
   status: string;
@@ -48,6 +40,8 @@ function normalizePayload(body: HaravanSubscriptionWebhook): {
   expired_at: string | undefined;
 } {
   const nested = body.app_subscription;
+  const statusRaw = String(body.status ?? nested?.status ?? 'unknown').trim().toLowerCase();
+  const status = statusRaw === 'canceled' ? 'cancelled' : statusRaw;
   return {
     id:
       body.id != null
@@ -55,7 +49,7 @@ function normalizePayload(body: HaravanSubscriptionWebhook): {
         : nested?.id != null
           ? String(nested.id)
           : null,
-    status: String(body.status ?? nested?.status ?? 'unknown'),
+    status,
     name: String(body.name ?? nested?.name ?? 'unknown'),
     price: body.price ?? nested?.price,
     expired_at: body.expired_at ?? nested?.expired_at,
@@ -63,9 +57,11 @@ function normalizePayload(body: HaravanSubscriptionWebhook): {
 }
 
 export async function handleAppSubscriptionUpdate(req: Request): Promise<void> {
-  const orgId = parseOrgId(req.body);
+  const orgId = parseWebhookOrgIdFromRequest(req);
   const raw = req.body as HaravanSubscriptionWebhook;
   const payload = normalizePayload(raw);
+  const headerSubscriptionId = req.get('X-Haravan-Subscription-Id') ?? req.get('x-haravan-subscription-id');
+  const chargeId = payload.id ?? (headerSubscriptionId ? String(headerSubscriptionId).trim() : null);
 
   logger.info('app_subscription webhook received', {
     org_id: orgId,
@@ -106,7 +102,7 @@ export async function handleAppSubscriptionUpdate(req: Request): Promise<void> {
         status,
         paid_at: paidAt,
         expires_at: expiresAt,
-        haravan_charge_id: payload.id,
+        haravan_charge_id: chargeId,
         raw_payload: raw as unknown as Record<string, unknown>,
         updated_at: new Date().toISOString(),
       },
@@ -123,6 +119,6 @@ export async function handleAppSubscriptionUpdate(req: Request): Promise<void> {
     });
   } catch (err) {
     logger.error('handleAppSubscriptionUpdate DB failed', { org_id: orgId });
-    console.error('[webhook] app_subscriptions/update error:', err);
+    logger.error('webhook app_subscriptions/update failed', { err });
   }
 }

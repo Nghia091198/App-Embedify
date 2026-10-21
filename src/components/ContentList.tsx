@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import type { AdminContentListItem } from '@/types/widget';
 import type { WidgetContentType } from '@/types/widget';
 import { ListRowThumbnail } from '@/components/ListRowThumbnail';
@@ -17,6 +18,9 @@ interface ContentListProps {
   onLoadMore: () => void;
   selectedId: string | null;
   onSelect: (item: AdminContentListItem) => void;
+  /** Chỉ hiện khi org có ≥1 content (loại hiện tại) đã lưu block trong DB. */
+  showConfiguredLink?: boolean;
+  onViewAllConfigured?: () => void;
 }
 
 function StockBadge({ available }: { available?: boolean }) {
@@ -75,24 +79,58 @@ export function ContentList({
   onLoadMore,
   selectedId,
   onSelect,
+  showConfiguredLink = false,
+  onViewAllConfigured,
 }: ContentListProps) {
   const sentinel = useInfiniteScroll(infiniteScrollEnabled, onLoadMore, hasMore);
+  const itemRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const listContainerRef = useRef<HTMLDivElement | null>(null);
   const showInitialSkeleton = loading && items.length === 0;
   const showLoadMoreBar = loading && items.length > 0;
+
+  useEffect(() => {
+    if (!selectedId) return;
+    const el = itemRefs.current[selectedId];
+    const container = listContainerRef.current;
+    if (!el || !container) return;
+
+    const containerRect = container.getBoundingClientRect();
+    const elRect = el.getBoundingClientRect();
+    const currentScrollTop = container.scrollTop;
+    const relativeTop = elRect.top - containerRect.top + currentScrollTop;
+
+    // Giữ item active ở khoảng 20% phía trên list để nhìn thấy thêm các mục kế tiếp.
+    const targetTop = Math.max(0, relativeTop - container.clientHeight * 0.2);
+    container.scrollTo({ top: targetTop, behavior: 'smooth' });
+  }, [selectedId, items]);
 
   return (
     <div className="flex h-full min-h-0 flex-col border-r border-slate-200 bg-slate-50">
       <div className="shrink-0 border-b border-slate-200 p-3">
-        <label className="text-xs font-semibold uppercase tracking-wide text-slate-500">Loại nội dung</label>
-        <select
-          value={contentType}
-          onChange={(e) => onContentTypeChange(e.target.value as WidgetContentType)}
-          className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm font-medium text-slate-900 outline-none ring-0 focus:border-[#1d9e75] focus:ring-0 focus-visible:border-[#1d9e75] focus-visible:ring-0"
-        >
-          <option value="article">Bài viết</option>
-          <option value="page">Trang nội dung</option>
-          <option value="product">Sản phẩm</option>
-        </select>
+        <label className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+          Loại nội dung
+        </label>
+        <div className="mt-1 flex items-center gap-2">
+          <select
+            value={contentType}
+            onChange={(e) => onContentTypeChange(e.target.value as WidgetContentType)}
+            className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm font-medium text-slate-900 outline-none ring-0 focus:border-[#1d9e75] focus:ring-0 focus-visible:border-[#1d9e75] focus-visible:ring-0"
+          >
+            <option value="article">Bài viết</option>
+            <option value="page">Trang nội dung</option>
+            <option value="product">Sản phẩm</option>
+          </select>
+          {showConfiguredLink && onViewAllConfigured ? (
+            <button
+              type="button"
+              title="Xem tất cả nội dung đã thiết lập block"
+              onClick={onViewAllConfigured}
+              className="shrink-0 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-xs font-semibold whitespace-nowrap text-[#1d9e75] transition-colors hover:bg-emerald-100"
+            >
+              Đã thiết lập
+            </button>
+          ) : null}
+        </div>
         <input
           type="search"
           value={search}
@@ -101,12 +139,18 @@ export function ContentList({
           className="mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-[#1d9e75]"
         />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-scroll overscroll-contain [scrollbar-gutter:stable]">
+      <div
+        ref={listContainerRef}
+        className="min-h-0 flex-1 overflow-y-scroll overscroll-contain [scrollbar-gutter:stable]"
+      >
         {showInitialSkeleton ? <ListSkeletonRows count={8} /> : null}
         {items.map((it) => (
           <button
             key={`${contentType}-${it.id}`}
             type="button"
+            ref={(node) => {
+              itemRefs.current[it.id] = node;
+            }}
             onClick={() => onSelect(it)}
             className={cn(
               'flex w-full items-center gap-3 border-b border-slate-200 px-3 py-2.5 text-left transition-colors',

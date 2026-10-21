@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ConfiguredContentPanel } from '@/components/ConfiguredContentPanel';
 import { ContentDetail } from '@/components/ContentDetail';
 import { ContentList } from '@/components/ContentList';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { StaleWidgetRequiredModal } from '@/components/StaleWidgetRequiredModal';
 import { LoadingOverlay } from '@/components/LoadingOverlay';
 import { ProductPicker } from '@/components/ProductPicker';
 import { Toast, type ToastVariant } from '@/components/Toast';
@@ -22,7 +24,15 @@ import {
 import { buildHaravanAdminEditUrl } from '@/lib/haravanAdminLinks';
 import { hasHaravanWidgetMarkupInHtml } from '@/lib/mergeBodyForHaravan';
 import { buildPositionOptions, countParagraphs } from '@/lib/positionParser';
+import { blocksNeedProductHydration } from '@/lib/hydrateBlockProductsCache';
+import { hydrateBlocksViaAdminApi, reloadBlocksFromApi } from '@/lib/hydrateBlocksClient';
+import { normalizeHaravanImageUrl } from '@/lib/haravanImageUrl';
 import { resolveWidgetFontFamily } from '@/lib/widgetFont';
+import {
+  parseHaravanAppLinkContext,
+  parseWidgetContentTypeFromSearch,
+} from '@/lib/haravanAppLinkContext';
+import { buildHaravanAppLinkSearch } from '@/lib/haravanAppLinkQuery';
 
 interface Selected {
   type: WidgetContentType;
@@ -32,6 +42,7 @@ interface Selected {
   handle: string;
   title: string;
   body_html: string;
+  thumbnail?: string | null;
 }
 
 function buildStorefrontLiveUrl(
@@ -127,26 +138,90 @@ async function fetchProductSnapshotFromApi(productId: string): Promise<ProductSn
 
 interface MainPageProps {
   shopDomain: string | null;
+  /** Chỉ sync URL khi tab Nội dung đang active (tránh ghi đè `view=history`). */
+  urlSyncActive?: boolean;
 }
 
-export function MainPage({ shopDomain }: MainPageProps) {
-  const { config } = useConfig();
+function ensureSelectedInItems(
+  baseItems: AdminContentListItem[],
+  selected: Selected | null,
+  contentType: WidgetContentType,
+): AdminContentListItem[] {
+  if (!selected || selected.type !== contentType || !selected.id.trim()) {
+    return baseItems;
+  }
+
+  const next: AdminContentListItem[] = [];
+  const seen = new Set<string>();
+  let hasSelected = false;
+
+  for (const it of baseItems) {
+    if (seen.has(it.id)) continue;
+    seen.add(it.id);
+    if (it.id === selected.id) hasSelected = true;
+    next.push(it);
+  }
+
+  if (!hasSelected) {
+    next.unshift({
+      id: selected.id,
+      title: selected.title?.trim() || `#${selected.id}`,
+      handle: selected.handle ?? '',
+      blog_id: selected.blog_id,
+      blog_handle: selected.blog_handle,
+      thumbnail: selected.thumbnail ?? undefined,
+    });
+  }
+
+  return next;
+}
+
+export function MainPage({ shopDomain, urlSyncActive = true }: MainPageProps) {
+  const [pendingDeepLink, setPendingDeepLink] = useState(() => {
+    if (typeof window === 'undefined') return null;
+    return parseHaravanAppLinkContext(window.location.search);
+  });
+
+  /** Sau OAuth redirect URL có product_id/… — đồng bộ lại (tránh state cũ null). */
+  useEffect(() => {
+    const ctx = parseHaravanAppLinkContext(window.location.search);
+    if (!ctx) return;
+    setPendingDeepLink((prev) => {
+      if (prev?.type === ctx.type && prev.id === ctx.id && prev.blog_id === ctx.blog_id) return prev;
+      return ctx;
+    });
+  }, []);
+
+  const { config, configuredBlocks, reload: reloadConfig } = useConfig();
   const maxBlocks = config?.max_blocks_per_content ?? 5;
   const maxProducts = config?.max_products_per_block ?? 15;
 
-  const [contentType, setContentType] = useState<WidgetContentType>('article');
+  const [contentType, setContentType] = useState<WidgetContentType>(() => {
+    if (typeof window === 'undefined') return 'article';
+    return parseWidgetContentTypeFromSearch(window.location.search) ?? 'article';
+  });
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search, 300);
   const [items, setItems] = useState<AdminContentListItem[]>([]);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
   const [listLoading, setListLoading] = useState(false);
+  const [configuredListOpen, setConfiguredListOpen] = useState(false);
+  const [configuredBlocksHint, setConfiguredBlocksHint] = useState(false);
+  const [configuredRefreshToken, setConfiguredRefreshToken] = useState(0);
+
+  const hasConfiguredBlocks = configuredBlocks[contentType] || configuredBlocksHint;
 
   const [selected, setSelected] = useState<Selected | null>(null);
+  const selectedRef = useRef<Selected | null>(null);
 
   const [blocks, setBlocks] = useState<WidgetBlockRow[]>([]);
   /** DB trống nhưng Haravan body_html vẫn còn placeholder/comment widget. */
   const [haravanHasStaleWidget, setHaravanHasStaleWidget] = useState(false);
+  const [staleWidgetGateOpen, setStaleWidgetGateOpen] = useState(false);
+  const staleCleanPendingRef = useRef<
+    { kind: 'addBlock' } | { kind: 'addProduct'; item: AdminContentListItem } | null
+  >(null);
   const [activeBlockId, setActiveBlockId] = useState<string | null>(null);
   const [persistedSig, setPersistedSig] = useState('');
   const [addBlockGate, setAddBlockGate] = useState<{ stt: number } | null>(null);
@@ -207,8 +282,17 @@ export function MainPage({ shopDomain }: MainPageProps) {
     setHasMore(true);
   }, [contentType, debouncedSearch]);
 
+  useEffect(() => {
+    setConfiguredListOpen(false);
+    setConfiguredBlocksHint(false);
+  }, [contentType]);
+
   const contentListScrollEnabled = items.length > 0 && !listLoading;
   const productPickerScrollEnabled = products.length > 0 && !productLoading;
+
+  useEffect(() => {
+    selectedRef.current = selected;
+  }, [selected]);
 
   useEffect(() => {
     let cancelled = false;
@@ -220,14 +304,23 @@ export function MainPage({ shopDomain }: MainPageProps) {
           page: String(page),
           q: debouncedSearch,
         });
-        const r = await fetch(`/api/admin/contents?${qs}`, { credentials: 'include' });
+        const r = await fetch(`/api/admin/contents?${qs}`, {
+          credentials: 'include',
+          cache: 'no-store',
+        });
         if (!r.ok) throw new Error('list');
         const j = (await r.json()) as {
           items: AdminContentListItem[];
           has_more: boolean;
         };
         if (cancelled) return;
-        setItems((prev) => (page === 1 ? j.items : [...prev, ...j.items]));
+        setItems((prev) =>
+          ensureSelectedInItems(
+            page === 1 ? j.items : [...prev, ...j.items],
+            selectedRef.current,
+            contentType,
+          ),
+        );
         setHasMore(Boolean(j.has_more));
       } catch {
         if (!cancelled) {
@@ -254,7 +347,10 @@ export function MainPage({ shopDomain }: MainPageProps) {
     void (async () => {
       setProductCollectionsLoading(true);
       try {
-        const r = await fetch('/api/admin/product-collections', { credentials: 'include' });
+        const r = await fetch('/api/admin/product-collections', {
+          credentials: 'include',
+          cache: 'no-store',
+        });
         if (!r.ok) throw new Error('collections');
         const j = (await r.json()) as { items?: ProductCustomCollectionItem[] };
         if (!cancelled) setProductCollections(Array.isArray(j.items) ? j.items : []);
@@ -276,7 +372,10 @@ export function MainPage({ shopDomain }: MainPageProps) {
       try {
         const qs = new URLSearchParams({ page: String(productPage), q: debouncedProductSearch });
         if (productCollectionId) qs.set('collection_id', productCollectionId);
-        const r = await fetch(`/api/admin/products?${qs}`, { credentials: 'include' });
+        const r = await fetch(`/api/admin/products?${qs}`, {
+          credentials: 'include',
+          cache: 'no-store',
+        });
         if (!r.ok) throw new Error('products');
         const j = (await r.json()) as { items: AdminContentListItem[]; has_more: boolean };
         if (cancelled) return;
@@ -299,7 +398,10 @@ export function MainPage({ shopDomain }: MainPageProps) {
   const loadDetail = useCallback(async (item: AdminContentListItem) => {
     const qs = new URLSearchParams({ type: contentType, id: item.id });
     if (contentType === 'article' && item.blog_id) qs.set('blog_id', item.blog_id);
-    const r = await fetch(`/api/admin/content-detail?${qs}`, { credentials: 'include' });
+    const r = await fetch(`/api/admin/content-detail?${qs}`, {
+      credentials: 'include',
+      cache: 'no-store',
+    });
     if (!r.ok) return null;
     return (await r.json()) as {
       title: string;
@@ -314,10 +416,10 @@ export function MainPage({ shopDomain }: MainPageProps) {
     const qs = new URLSearchParams();
     if (sel.type === 'article' && sel.blog_id) qs.set('blog_id', sel.blog_id);
     const q = qs.toString();
-    const r = await fetch(
-      `/api/admin/blocks/${sel.type}/${sel.id}${q ? `?${q}` : ''}`,
-      { credentials: 'include' },
-    );
+    const r = await fetch(`/api/admin/blocks/${sel.type}/${sel.id}${q ? `?${q}` : ''}`, {
+      credentials: 'include',
+      cache: 'no-store',
+    });
     const setEmpty = (staleOnHaravan?: boolean) => {
       setBlocks([]);
       setActiveBlockId(null);
@@ -329,7 +431,10 @@ export function MainPage({ shopDomain }: MainPageProps) {
       return;
     }
     const j = (await r.json()) as { blocks: WidgetBlockRow[]; haravan_has_widget_markup?: boolean };
-    const list = j.blocks ?? [];
+    let list = j.blocks ?? [];
+    if (list.length > 0) {
+      list = await hydrateBlocksViaAdminApi(list);
+    }
     if (list.length === 0) {
       setEmpty(Boolean(j.haravan_has_widget_markup));
     } else {
@@ -337,12 +442,15 @@ export function MainPage({ shopDomain }: MainPageProps) {
       setBlocks(list);
       setActiveBlockId(list[0]?.id ?? null);
       setPersistedSig(serializeBlocksSignature(list));
+      setConfiguredBlocksHint(true);
     }
   }, []);
 
   const onSelectContent = useCallback(
     async (item: AdminContentListItem) => {
       setAddBlockGate(null);
+      setStaleWidgetGateOpen(false);
+      staleCleanPendingRef.current = null;
       setBlocks([]);
       setHaravanHasStaleWidget(false);
       setPersistedSig(serializeBlocksSignature([]));
@@ -355,12 +463,49 @@ export function MainPage({ shopDomain }: MainPageProps) {
         handle: detail?.handle ?? item.handle,
         title: detail?.title ?? item.title,
         body_html: detail?.body_html ?? '',
+        thumbnail: item.thumbnail ?? null,
       };
       setSelected(sel);
       await loadBlocks(sel);
     },
     [contentType, loadDetail, loadBlocks],
   );
+
+  useEffect(() => {
+    if (!pendingDeepLink) return;
+    if (contentType !== pendingDeepLink.type) {
+      setContentType(pendingDeepLink.type);
+      return;
+    }
+
+    setPendingDeepLink(null);
+    void onSelectContent({
+      id: pendingDeepLink.id,
+      title: '',
+      handle: '',
+      ...(pendingDeepLink.blog_id ? { blog_id: pendingDeepLink.blog_id } : {}),
+    });
+  }, [contentType, pendingDeepLink, onSelectContent]);
+
+  useEffect(() => {
+    if (!urlSyncActive || typeof window === 'undefined') return;
+    const contentPayload = selected
+      ? {
+          type: selected.type,
+          id: selected.id,
+          blog_id: selected.blog_id,
+        }
+      : parseHaravanAppLinkContext(window.location.search);
+    if (!contentPayload?.id) return;
+    const nextSearch = buildHaravanAppLinkSearch(window.location.search, {
+      type: contentPayload.type,
+      id: contentPayload.id,
+      blog_id: 'blog_id' in contentPayload ? contentPayload.blog_id : undefined,
+    });
+    if (nextSearch === window.location.search) return;
+    const nextUrl = `${window.location.pathname}${nextSearch}${window.location.hash}`;
+    window.history.replaceState(null, '', nextUrl);
+  }, [urlSyncActive, contentType, selected]);
 
   useEffect(() => {
     if (!selected) return;
@@ -374,8 +519,47 @@ export function MainPage({ shopDomain }: MainPageProps) {
     setBlocks((prev) => prev.map((b) => (b.id === id ? next : b)));
   }, []);
 
+  const applyStaleCleanPending = useCallback(
+    async (list: WidgetBlockRow[]) => {
+      const pending = staleCleanPendingRef.current;
+      if (!pending || !selected) return;
+      staleCleanPendingRef.current = null;
+      setStaleWidgetGateOpen(false);
+
+      if (pending.kind === 'addBlock') {
+        const nb = emptyBlock(list.length, selected.type, selected.id);
+        setBlocks([...list, nb]);
+        setActiveBlockId(nb.id);
+        return;
+      }
+
+      setGlobalLoading(true);
+      try {
+        const snapFull = await fetchProductSnapshotFromApi(pending.item.id);
+        const snap = snapFull ?? itemToSnapshot(pending.item);
+        const nb: WidgetBlockRow = {
+          ...emptyBlock(0, selected.type, selected.id),
+          product_ids: [pending.item.id],
+          products_cache: [snap],
+        };
+        setBlocks([nb]);
+        setActiveBlockId(nb.id);
+        setPickerFlashProductId(pending.item.id);
+        window.setTimeout(() => setPickerFlashProductId(null), 900);
+      } finally {
+        setGlobalLoading(false);
+      }
+    },
+    [selected],
+  );
+
   const tryAddBlock = useCallback(() => {
     if (!selected || blocks.length >= maxBlocks) return;
+    if (blocks.length === 0 && haravanHasStaleWidget) {
+      staleCleanPendingRef.current = { kind: 'addBlock' };
+      setStaleWidgetGateOpen(true);
+      return;
+    }
     if (hasUnsavedChangesOnExistingBlocks(blocks, persistedSig)) {
       setAddBlockGate({ stt: findFirstUnsavedExistingBlockStt(blocks, persistedSig) });
       return;
@@ -383,7 +567,7 @@ export function MainPage({ shopDomain }: MainPageProps) {
     const nb = emptyBlock(blocks.length, selected.type, selected.id);
     setBlocks((prev) => [...prev, nb]);
     setActiveBlockId(nb.id);
-  }, [selected, blocks, maxBlocks, persistedSig]);
+  }, [selected, blocks, maxBlocks, persistedSig, haravanHasStaleWidget]);
 
   const onReviewUnsavedBeforeAdd = useCallback(() => {
     if (!addBlockGate) return;
@@ -406,6 +590,8 @@ export function MainPage({ shopDomain }: MainPageProps) {
         const payload = {
           content_type: selected.type,
           content_id: selected.id,
+          content_title: selected.title,
+          content_thumbnail: normalizeHaravanImageUrl(selected.thumbnail) ?? undefined,
           blog_id: selected.type === 'article' ? selected.blog_id : undefined,
           blocks: blocksToSave.map((b, i) => ({
             block_index: i,
@@ -431,6 +617,8 @@ export function MainPage({ shopDomain }: MainPageProps) {
             blocks?: WidgetBlockRow[];
             haravan_touched?: boolean;
             haravan_touch_error?: string;
+            history_events?: number;
+            history_error?: string;
             haravan_embed?: {
               iframe_in_body: boolean;
               app_origin_source: 'env' | 'request' | 'none';
@@ -438,36 +626,16 @@ export function MainPage({ shopDomain }: MainPageProps) {
             };
           };
           let list = j.blocks ?? [];
+          list = await hydrateBlocksViaAdminApi(list);
 
-          /** API/DB đôi khi trả `products_cache` rỗng dù còn `product_ids` → preview “mất” sản phẩm. */
-          const idsToRefetch = [
-            ...new Set(
-              list.flatMap((b) =>
-                (b.products_cache?.length ?? 0) > 0 || !b.product_ids?.length ? [] : b.product_ids.map(String),
-              ),
-            ),
-          ].filter(Boolean);
-          if (idsToRefetch.length > 0) {
-            try {
-              const snapR = await fetch('/api/admin/product-snapshots', {
-                method: 'POST',
-                credentials: 'include',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ ids: idsToRefetch }),
-              });
-              if (snapR.ok) {
-                const snapJ = (await snapR.json()) as { snapshots?: ProductSnapshot[] };
-                const byId = new Map((snapJ.snapshots ?? []).map((s) => [String(s.id), s]));
-                list = list.map((b) => {
-                  if ((b.products_cache?.length ?? 0) > 0 || !b.product_ids?.length) return b;
-                  const caches = b.product_ids
-                    .map((id) => byId.get(String(id)))
-                    .filter((x): x is ProductSnapshot => Boolean(x));
-                  return caches.length > 0 ? { ...b, products_cache: caches } : b;
-                });
-              }
-            } catch {
-              /* ignore */
+          if (blocksNeedProductHydration(list) && selected) {
+            const reloaded = await reloadBlocksFromApi({
+              type: selected.type,
+              id: selected.id,
+              blog_id: selected.blog_id,
+            });
+            if (reloaded?.length) {
+              list = await hydrateBlocksViaAdminApi(reloaded);
             }
           }
 
@@ -493,16 +661,26 @@ export function MainPage({ shopDomain }: MainPageProps) {
             /* ignore */
           }
 
+          const markupStillOnHaravan =
+            list.length === 0 &&
+            hasHaravanWidgetMarkupInHtml(refreshedBodyHtml ?? selected.body_html);
           if (list.length === 0) {
-            setHaravanHasStaleWidget(
-              hasHaravanWidgetMarkupInHtml(refreshedBodyHtml ?? selected.body_html),
-            );
+            setHaravanHasStaleWidget(markupStillOnHaravan);
           } else {
             setHaravanHasStaleWidget(false);
           }
 
           setPersistedSig(serializeBlocksSignature(list));
           setAddBlockGate(null);
+          if (!markupStillOnHaravan && staleCleanPendingRef.current) {
+            await applyStaleCleanPending(list);
+          }
+          if (j.history_error && !opts?.silent) {
+            showToast(
+              `Đã lưu block nhưng chưa ghi lịch sử (${j.history_error}). Kiểm tra bảng widget_block_history trên Supabase.`,
+              'warning',
+            );
+          }
           if (!opts?.silent) {
             if (list.length === 0 && j.haravan_touched) {
               showToast('Đã gỡ mã widget trên Haravan.', 'success');
@@ -528,6 +706,12 @@ export function MainPage({ shopDomain }: MainPageProps) {
             } else {
               showToast('Đã lưu widget.', 'success');
             }
+            if (blocksNeedProductHydration(list)) {
+              showToast(
+                'Đã lưu nhưng chưa tải đủ ảnh/tên sản phẩm — thử mở lại nội dung hoặc lưu lại sau vài giây.',
+                'warning',
+              );
+            }
           }
           if (opts?.thenAddBlock) {
             const nb = emptyBlock(list.length, selected.type, selected.id);
@@ -537,6 +721,9 @@ export function MainPage({ shopDomain }: MainPageProps) {
             setBlocks(list);
             setActiveBlockId(list[0]?.id ?? null);
           }
+          setConfiguredBlocksHint(list.length > 0);
+          setConfiguredRefreshToken((t) => t + 1);
+          void reloadConfig({ silent: true });
         } else {
           showToast('Lưu thất bại.', 'error');
         }
@@ -545,7 +732,7 @@ export function MainPage({ shopDomain }: MainPageProps) {
         setGlobalLoading(false);
       }
     },
-    [selected, blocks, showToast, loadDetail],
+    [selected, blocks, showToast, loadDetail, applyStaleCleanPending, reloadConfig],
   );
 
   const deleteBlock = useCallback(
@@ -593,6 +780,11 @@ export function MainPage({ shopDomain }: MainPageProps) {
     async (it: AdminContentListItem) => {
       if (!selected) {
         showToast('Chọn một nội dung ở cột trái trước.', 'warning');
+        return;
+      }
+      if (blocks.length === 0 && haravanHasStaleWidget) {
+        staleCleanPendingRef.current = { kind: 'addProduct', item: it };
+        setStaleWidgetGateOpen(true);
         return;
       }
       let targetBlockId: string | null = null;
@@ -653,7 +845,7 @@ export function MainPage({ shopDomain }: MainPageProps) {
         setGlobalLoading(false);
       }
     },
-    [selected, blocks, activeBlock, maxProducts, showToast],
+    [selected, blocks, activeBlock, maxProducts, showToast, haravanHasStaleWidget],
   );
 
   const removeProductFromBlock = useCallback((blockId: string, productId: string) => {
@@ -686,18 +878,27 @@ export function MainPage({ shopDomain }: MainPageProps) {
     );
   }, []);
 
-  const clearBlockProducts = useCallback((blockId: string) => {
-    setConfirm({
-      title: 'Xóa tất cả sản phẩm',
-      message: 'Xóa toàn bộ sản phẩm khỏi block này?',
-      onOk: () => {
-        setBlocks((prev) =>
-          prev.map((b) => (b.id === blockId ? { ...b, product_ids: [], products_cache: [] } : b)),
-        );
-        setConfirm(null);
-      },
-    });
-  }, []);
+  const clearBlockProducts = useCallback(
+    (blockId: string) => {
+      setConfirm({
+        title: 'Xóa tất cả',
+        message:
+          'Xóa block này khỏi nội dung? Toàn bộ sản phẩm trong block sẽ bị xóa và thay đổi được lưu ngay lên hệ thống.',
+        onOk: () => {
+          setConfirm(null);
+          if (!selected) return;
+          const remaining = blocks.filter((b) => b.id !== blockId);
+          setBlocks(remaining);
+          setActiveBlockId((cur) => {
+            if (cur !== blockId) return cur;
+            return remaining[0]?.id ?? null;
+          });
+          void saveBlocks({ blocksOverride: remaining });
+        },
+      });
+    },
+    [selected, blocks, saveBlocks],
+  );
 
   const blockProductIds = useMemo(() => new Set(activeBlock?.product_ids ?? []), [activeBlock]);
 
@@ -769,27 +970,47 @@ export function MainPage({ shopDomain }: MainPageProps) {
     <div className="grid h-[calc(100vh-57px)] min-h-0 grid-cols-1 gap-0 lg:grid-cols-12">
       <LoadingOverlay show={saving || globalLoading} />
       <div className="flex h-full min-h-0 flex-col overflow-hidden lg:col-span-3">
-        <ContentList
-          contentType={contentType}
-          onContentTypeChange={(t) => {
-            setContentType(t);
-            setPage(1);
-            setSelected(null);
-            setBlocks([]);
-            setActiveBlockId(null);
-          }}
-          search={search}
-          onSearchChange={setSearch}
-          items={items}
-          loading={listLoading}
-          hasMore={hasMore}
-          infiniteScrollEnabled={contentListScrollEnabled}
-          onLoadMore={() => {
-            if (!listLoading && hasMore) setPage((p) => p + 1);
-          }}
-          selectedId={selected?.id ?? null}
-          onSelect={(it) => void onSelectContent(it)}
-        />
+        {configuredListOpen ? (
+          <ConfiguredContentPanel
+            contentType={contentType}
+            selectedId={selected?.id ?? null}
+            refreshToken={configuredRefreshToken}
+            onSelect={(it) => {
+              setConfiguredListOpen(false);
+              void onSelectContent(it);
+            }}
+            onClose={() => setConfiguredListOpen(false)}
+            onEmpty={() => {
+              setConfiguredListOpen(false);
+              setConfiguredBlocksHint(false);
+              void reloadConfig({ silent: true });
+            }}
+          />
+        ) : (
+          <ContentList
+            contentType={contentType}
+            onContentTypeChange={(t) => {
+              setContentType(t);
+              setPage(1);
+              setSelected(null);
+              setBlocks([]);
+              setActiveBlockId(null);
+            }}
+            search={search}
+            onSearchChange={setSearch}
+            items={items}
+            loading={listLoading}
+            hasMore={hasMore}
+            infiniteScrollEnabled={contentListScrollEnabled}
+            onLoadMore={() => {
+              if (!listLoading && hasMore) setPage((p) => p + 1);
+            }}
+            selectedId={selected?.id ?? null}
+            onSelect={(it) => void onSelectContent(it)}
+            showConfiguredLink={hasConfiguredBlocks}
+            onViewAllConfigured={() => setConfiguredListOpen(true)}
+          />
+        )}
       </div>
       <div className="flex h-full min-h-0 flex-col overflow-hidden lg:col-span-5">
         {selected ? (
@@ -874,6 +1095,15 @@ export function MainPage({ shopDomain }: MainPageProps) {
         message={confirm?.message ?? ''}
         onCancel={() => setConfirm(null)}
         onConfirm={() => confirm?.onOk()}
+      />
+      <StaleWidgetRequiredModal
+        open={staleWidgetGateOpen}
+        saving={saving}
+        onClose={() => {
+          setStaleWidgetGateOpen(false);
+          staleCleanPendingRef.current = null;
+        }}
+        onRemove={() => void saveBlocks({ blocksOverride: [] })}
       />
       <Toast message={toast} onDismiss={dismissToast} variant={toastVariant} />
     </div>

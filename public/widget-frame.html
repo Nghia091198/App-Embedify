@@ -830,6 +830,14 @@
                     if (mq.addEventListener) mq.addEventListener('change', onMq);
                     else if (mq.addListener) mq.addListener(onMq);
                 } catch (eMq) {}
+                try {
+                    if (document.fonts && typeof document.fonts.ready === 'object') {
+                        document.fonts.ready.then(function() {
+                            scheduleNotifyHeight();
+                            setTimeout(scheduleNotifyHeight, 100);
+                        }).catch(function() {});
+                    }
+                } catch (eFonts) {}
             }
 
             window.addEventListener('message', function(e) {
@@ -970,6 +978,14 @@
                             });
                         }
                     });
+                    try {
+                        if (document.fonts && typeof document.fonts.ready === 'object') {
+                            document.fonts.ready.then(function() {
+                                scheduleNotifyHeight();
+                                setTimeout(scheduleNotifyHeight, 200);
+                            }).catch(function() {});
+                        }
+                    } catch (eFonts) {}
                 })
                 .catch(function() {});
         })();

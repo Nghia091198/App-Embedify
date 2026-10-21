@@ -199,17 +199,17 @@ export function ContentDetail({
           </div>
         </div>
         <p className="mt-2 rounded-md border border-amber-100 bg-amber-50 px-2 py-1.5 text-[10px] leading-snug text-amber-900">
-          Xem trước nội dung bài (và block nếu có). Trang storefront có thể khác do theme.
+          Xem trước nội dung bài (và block nếu có) sẽ khác. Nên xem ngoài website để có trải nghiệm tốt hơn.
         </p>
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col">
-        <div className="flex min-h-0 flex-[1.05] flex-col border-b border-slate-200 bg-slate-50/50">
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-2">
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex min-h-0 flex-1 flex-col border-b border-slate-200 bg-slate-50/50">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 [scrollbar-gutter:stable]">
+            <div className="w-full shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
               <div
                 ref={fullPreviewRef}
-                className="wg-preview wg-preview-root min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 py-2 text-sm [scrollbar-gutter:stable] [&_a]:text-sky-600 [&_p]:mb-3 [&_p:last-child]:mb-0"
+                className="wg-preview wg-preview-root w-full px-2 py-2 text-sm [&_a]:text-sky-600 [&_p]:mb-3 [&_p:last-child]:mb-0"
                 style={previewSurfaceStyle}
                 dangerouslySetInnerHTML={{ __html: fullPreviewHtml }}
               />
@@ -249,7 +249,7 @@ export function ContentDetail({
             </div>
           </div>
         ) : (
-          <div className="flex min-h-0 flex-1 flex-col bg-white">
+          <div className="flex shrink-0 flex-col border-t border-slate-200 bg-white">
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-3 py-2">
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-500">Block đã chèn</h2>
@@ -320,7 +320,7 @@ export function ContentDetail({
             ) : null}
 
             {activeBlock ? (
-              <div className="min-h-0 flex-1 overflow-y-auto p-3 [scrollbar-gutter:stable]">
+              <div className="shrink-0 p-3">
                 <BlockConfigAccordion
                   block={activeBlock}
                   blockOrdinal={activeBlockOrdinal}

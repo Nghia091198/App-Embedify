@@ -26,6 +26,35 @@
 }
 
 
+/* Admin preview: khung trắng ôm nội dung, không kéo giãn theo flex parent */
+
+.wg-preview.wg-preview-root {
+    display: block;
+    height: auto;
+    min-height: 0;
+    flex: none;
+}
+
+.wg-preview .wg-admin-preview-slot {
+    margin-top: 0;
+    margin-bottom: 0;
+}
+
+.wg-preview .wg-admin-preview-slot-body .wg-block {
+    margin-top: 0;
+    margin-bottom: 0;
+}
+
+.wg-preview .wg-admin-preview-slot-body {
+    padding-bottom: 0.5rem;
+}
+
+/* History timeline — hover chỉ đổi border, không shadow */
+.history-card {
+    box-shadow: none;
+}
+
+
 /* ===== BLOCK LAYOUT ===== */
 
 .wg-block {
@@ -630,4 +659,14 @@
         transform: translateY(-6px);
         opacity: 1;
     }
+}
+
+.min-h-screen.h-screen {
+    min-height: unset!important;
+    height: 100vh!important;
+}
+
+.style-remove-all-wrapper {
+    padding-bottom: 15px!important;
+    padding-top: 5px!important;
 }

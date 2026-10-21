@@ -1,5 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import { getHaravanSessionById, type HaravanSessionRow } from '../db/sessionStore.js';
+import { logger } from '../lib/logger.js';
+import { setRequestOrgId } from '../lib/requestContext.js';
 
 export const SESSION_COOKIE = 'wg_sid';
 
@@ -20,8 +22,10 @@ export async function loadHaravanSession(req: HaravanRequest, res: Response, nex
       return;
     }
     req.haravanSession = row;
+    setRequestOrgId(row.orgid != null ? String(row.orgid) : null);
     next();
-  } catch {
+  } catch (err) {
+    logger.error('load session failed', { err });
     res.status(500).json({ error: 'session_error' });
   }
 }

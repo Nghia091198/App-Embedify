@@ -1,6 +1,5 @@
+import { haravanWebhookRequest } from '../../lib/http/haravanClient.js';
 import { logger } from '../../lib/logger.js';
-
-const WEBHOOK_SUBSCRIBE_URL = 'https://webhook.haravan.com/api/subscribe';
 
 export interface HaravanWebhookSubscription {
   id: string;
@@ -8,22 +7,16 @@ export interface HaravanWebhookSubscription {
   url: string;
 }
 
+type SubscribeResponse = { error?: boolean | string; message?: string };
+
 export async function subscribeWebhook(accessToken: string): Promise<boolean> {
-  const res = await fetch(WEBHOOK_SUBSCRIBE_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
-    body: JSON.stringify({}),
-  });
-  let data: { error?: boolean | string; message?: string } = {};
-  try {
-    data = (await res.json()) as { error?: boolean | string; message?: string };
-  } catch {
-    data = {};
-  }
+  const res = await haravanWebhookRequest<SubscribeResponse>('POST', accessToken, {});
+  const data = res.data ?? {};
   const ok = res.ok && data.error === false;
   if (!ok) {
     logger.warn('webhook subscribe failed', {
       status: res.status,
+      error: res.error,
       message: data.message ?? String(data.error ?? 'unknown'),
     });
   } else {
@@ -33,30 +26,23 @@ export async function subscribeWebhook(accessToken: string): Promise<boolean> {
 }
 
 export async function unsubscribeWebhook(accessToken: string): Promise<boolean> {
-  const res = await fetch(WEBHOOK_SUBSCRIBE_URL, {
-    method: 'DELETE',
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
+  const res = await haravanWebhookRequest<unknown>('DELETE', accessToken);
+  if (!res.ok) logger.warn('webhook unsubscribe failed', { status: res.status, error: res.error });
   return res.ok;
 }
 
 export async function listSubscribedWebhooks(
   accessToken: string,
 ): Promise<HaravanWebhookSubscription[]> {
-  const res = await fetch(WEBHOOK_SUBSCRIBE_URL, {
-    method: 'GET',
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
+  const res = await haravanWebhookRequest<{ data?: HaravanWebhookSubscription[]; error?: boolean }>(
+    'GET',
+    accessToken,
+  );
   if (!res.ok) {
-    logger.warn('webhook list failed', { status: res.status });
+    logger.warn('webhook list failed', { status: res.status, error: res.error });
     return [];
   }
-  let json: { data?: HaravanWebhookSubscription[]; error?: boolean } = {};
-  try {
-    json = (await res.json()) as { data?: HaravanWebhookSubscription[]; error?: boolean };
-  } catch {
-    return [];
-  }
-  if (json.error || !Array.isArray(json.data)) return [];
+  const json = res.data;
+  if (!json || json.error || !Array.isArray(json.data)) return [];
   return json.data;
 }

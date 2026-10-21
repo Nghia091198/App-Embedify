@@ -1,6 +1,16 @@
 import type { Response } from 'express';
 import { updateSessionTokens } from '../../db/sessionStore.js';
+import { haravanTokenRequest } from '../../lib/http/haravanClient.js';
+import { logger } from '../../lib/logger.js';
 import type { HaravanRequest } from '../authMiddleware.js';
+
+type TokenResponse = {
+  access_token?: unknown;
+  refresh_token?: unknown;
+  id_token?: unknown;
+  expires_in?: unknown;
+};
+
 async function exchangeRefresh(refreshToken: string): Promise<{
   access_token: string;
   refresh_token?: string;
@@ -9,22 +19,23 @@ async function exchangeRefresh(refreshToken: string): Promise<{
 } | null> {
   const clientId = process.env.HARAVAN_CLIENT_ID?.trim();
   const clientSecret = process.env.HARAVAN_CLIENT_SECRET?.trim();
-  if (!clientId || !clientSecret) return null;
-  const body = new URLSearchParams({
+  if (!clientId || !clientSecret) {
+    logger.error('refresh token: missing HARAVAN_CLIENT_ID/SECRET');
+    return null;
+  }
+  const form = new URLSearchParams({
     grant_type: 'refresh_token',
     refresh_token: refreshToken,
     client_id: clientId,
     client_secret: clientSecret,
   });
-  const res = await fetch('https://accounts.haravan.com/connect/token', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: body.toString(),
-  });
-  if (!res.ok) return null;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const data = (await res.json()) as any;
-  if (!data?.access_token) return null;
+  // POST: chỉ retry khi 429 (mặc định của httpClient) — tránh dùng refresh_token 2 lần.
+  const res = await haravanTokenRequest<TokenResponse>(form);
+  const data = res.data;
+  if (!res.ok || !data?.access_token) {
+    logger.warn('refresh token failed', { status: res.status, error: res.error });
+    return null;
+  }
   return {
     access_token: String(data.access_token),
     refresh_token: data.refresh_token != null ? String(data.refresh_token) : undefined,
@@ -53,7 +64,8 @@ export async function refreshHandler(req: HaravanRequest, res: Response): Promis
       token_expires_at: exp,
     });
     res.json({ ok: true, expires_at: exp.toISOString() });
-  } catch {
+  } catch (err) {
+    logger.error('refresh: session update failed', { err });
     res.status(500).json({ error: 'session_update_failed' });
   }
 }
