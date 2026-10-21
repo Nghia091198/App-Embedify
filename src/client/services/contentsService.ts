@@ -1,6 +1,6 @@
 import { api } from '@/client/lib/apiClient';
 import { requiresBlogId } from '@/shared/constants/contentType';
-import type { AdminContentDetail } from '@/shared/types/adminApi';
+import type { AdminConfiguredContentsPage, AdminContentDetail } from '@/shared/types/adminApi';
 import type { AdminContentsResponse, ContentRef, WidgetContentType } from '@/shared/types/widget';
 
 /** Bài viết / trang / sản phẩm Haravan cho cột "Nội dung". */
@@ -28,6 +28,20 @@ export function getContentDetail(content: ContentRef) {
       id: content.id,
       ...(requiresBlogId(content.type) && content.blogId ? { blog_id: content.blogId } : {}),
     },
+    cache: 'no-store',
+  });
+}
+
+export interface ListConfiguredContentsInput {
+  type: WidgetContentType;
+  page: number;
+  pageSize: number;
+}
+
+/** Nội dung đã có block trong app (panel "Đã thiết lập block"). */
+export function listConfiguredContents({ type, page, pageSize }: ListConfiguredContentsInput) {
+  return api.get<AdminConfiguredContentsPage>('/api/admin/contents-with-blocks', {
+    query: { type, page, page_size: pageSize },
     cache: 'no-store',
   });
 }

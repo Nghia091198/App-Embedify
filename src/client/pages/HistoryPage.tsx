@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, Clock } from 'lucide-react';
 import { HistoryTimelineItem } from '@/client/components/HistoryTimelineItem';
 import type { WidgetBlockHistoryItem } from '@/shared/types/widget';
+import type { AdminBlockHistoryPage } from '@/shared/types/adminApi';
+import { fetchBlockHistoryPage, operatorEmailOf } from '@/client/services/historyService';
 import { useSWRResource } from '@/client/hooks/useSWRResource';
 import {
   filterHistoryByAction,
@@ -30,23 +32,9 @@ export function HistoryPage({ onBack }: HistoryPageProps) {
   const [filter, setFilter] = useState<HistoryActionFilter>('all');
   const [operatorEmail, setOperatorEmail] = useState<string | null>(null);
 
-  const fetchFirstPage = useCallback(async () => {
-    const r = await fetch(`/api/admin/block-history?limit=${PAGE_SIZE}&offset=0`, { credentials: 'include' });
-    if (!r.ok) throw new Error('history_first_page_failed');
-    return (await r.json()) as {
-      items?: WidgetBlockHistoryItem[];
-      total?: number;
-      operator_email?: string | null;
-      shop_email?: string | null;
-    };
-  }, []);
+  const fetchFirstPage = useCallback(() => fetchBlockHistoryPage({ limit: PAGE_SIZE, offset: 0 }), []);
 
-  const { data: firstPage, loading, error: swrError, revalidate } = useSWRResource<{
-    items?: WidgetBlockHistoryItem[];
-    total?: number;
-    operator_email?: string | null;
-    shop_email?: string | null;
-  }>({
+  const { data: firstPage, loading, error: swrError, revalidate } = useSWRResource<AdminBlockHistoryPage>({
     key: `history:page:limit:${PAGE_SIZE}:offset:0`,
     fetcher: fetchFirstPage,
     staleTimeMs: 30_000,
@@ -57,8 +45,8 @@ export function HistoryPage({ onBack }: HistoryPageProps) {
   useEffect(() => {
     if (!firstPage || hasLoadedMoreRef.current) return;
     const list = firstPage.items ?? [];
-    const opMail = firstPage.operator_email ?? firstPage.shop_email;
-    if (opMail != null && opMail !== '') setOperatorEmail(opMail);
+    const opMail = operatorEmailOf(firstPage);
+    if (opMail) setOperatorEmail(opMail);
     setItems(list);
     setTotal(firstPage.total ?? list.length);
     setOffset(list.length);
@@ -78,23 +66,11 @@ export function HistoryPage({ onBack }: HistoryPageProps) {
     setLoadingMore(true);
     setError(null);
     try {
-      const r = await fetch(
-        `/api/admin/block-history?limit=${PAGE_SIZE}&offset=${offset}`,
-        { credentials: 'include' },
-      );
-      if (!r.ok) throw new Error('history_more_failed');
-      const j = (await r.json()) as {
-        items?: WidgetBlockHistoryItem[];
-        total?: number;
-        operator_email?: string | null;
-        shop_email?: string | null;
-      };
-      const list = j.items ?? [];
-      const opMail = j.operator_email ?? j.shop_email;
-      if (opMail != null && opMail !== '') {
-        setOperatorEmail(opMail);
-      }
-      setTotal(j.total ?? list.length);
+      const page = await fetchBlockHistoryPage({ limit: PAGE_SIZE, offset });
+      const list = page.items ?? [];
+      const opMail = operatorEmailOf(page);
+      if (opMail) setOperatorEmail(opMail);
+      setTotal(page.total ?? list.length);
       setOffset((prev) => prev + list.length);
       setItems((prev) => [...prev, ...list]);
       hasLoadedMoreRef.current = true;

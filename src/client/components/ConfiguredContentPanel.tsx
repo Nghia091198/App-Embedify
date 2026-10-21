@@ -8,6 +8,7 @@ import type {
 import { ListRowThumbnail } from '@/client/components/ListRowThumbnail';
 import { cn } from '@/client/lib/cn';
 import { useInfiniteScroll } from '@/client/hooks/useInfiniteScroll';
+import { listConfiguredContents } from '@/client/services/contentsService';
 
 const PAGE_SIZE = 20;
 
@@ -61,37 +62,20 @@ export function ConfiguredContentPanel({
   const fetchPage = useCallback(
     async (pageNum: number, replace: boolean) => {
       setLoading(true);
-      try {
-        const qs = new URLSearchParams({
-          type: contentType,
-          page: String(pageNum),
-          page_size: String(PAGE_SIZE),
-        });
-        const r = await fetch(`/api/admin/contents-with-blocks?${qs}`, {
-          credentials: 'include',
-          cache: 'no-store',
-        });
-        if (!r.ok) throw new Error('configured_list_failed');
-        const j = (await r.json()) as {
-          items?: AdminConfiguredContentItem[];
-          has_more?: boolean;
-          total?: number;
-        };
-        const list = j.items ?? [];
+      const r = await listConfiguredContents({ type: contentType, page: pageNum, pageSize: PAGE_SIZE });
+      if (r.ok && r.data) {
+        const list = r.data.items ?? [];
         setItems((prev) => (replace ? list : [...prev, ...list]));
-        setHasMore(Boolean(j.has_more));
-        setTotal(typeof j.total === 'number' ? j.total : list.length);
+        setHasMore(Boolean(r.data.has_more));
+        setTotal(typeof r.data.total === 'number' ? r.data.total : list.length);
         if (pageNum === 1 && list.length === 0) onEmpty?.();
-      } catch {
-        if (replace) {
-          setItems([]);
-          setHasMore(false);
-          setTotal(0);
-          onEmpty?.();
-        }
-      } finally {
-        setLoading(false);
+      } else if (replace) {
+        setItems([]);
+        setHasMore(false);
+        setTotal(0);
+        onEmpty?.();
       }
+      setLoading(false);
     },
     [contentType, onEmpty],
   );

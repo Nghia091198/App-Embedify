@@ -3,6 +3,7 @@ import { History } from 'lucide-react';
 import { HistoryActivityRow } from '@/client/components/HistoryActivityRow';
 import type { WidgetBlockHistoryItem } from '@/shared/types/widget';
 import { useInfiniteScroll } from '@/client/hooks/useInfiniteScroll';
+import { fetchBlockHistoryPage } from '@/client/services/historyService';
 
 interface HistoryDropdownProps {
   open: boolean;
@@ -42,14 +43,9 @@ export function HistoryDropdown({ open, onOpenChange, onViewAll }: HistoryDropdo
   const [error, setError] = useState<string | null>(null);
 
   const fetchPage = useCallback(async (offset: number, append: boolean) => {
-    const r = await fetch(
-      `/api/admin/block-history?limit=${PAGE_SIZE}&offset=${offset}`,
-      { credentials: 'include', cache: 'no-store' },
-    );
-    if (!r.ok) throw new Error('history_recent_failed');
-    const j = (await r.json()) as { items?: WidgetBlockHistoryItem[]; total?: number };
-    const list = j.items ?? [];
-    setTotal(typeof j.total === 'number' ? j.total : list.length);
+    const page = await fetchBlockHistoryPage({ limit: PAGE_SIZE, offset });
+    const list = page.items ?? [];
+    setTotal(typeof page.total === 'number' ? page.total : list.length);
     setItems((prev) => (append ? [...prev, ...list] : list));
     setError(null);
     return list.length;

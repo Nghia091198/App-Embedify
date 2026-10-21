@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ChevronDown, Loader2, MoveLeft } from 'lucide-react';
 import { useConfig } from '@/client/hooks/useConfig';
+import { saveConfig } from '@/client/services/configService';
 import type { WidgetConfigParsed } from '@/shared/types/widget';
 import { Toast } from '@/client/components/Toast';
 import { ThemeColorStudio } from '@/client/components/settings/ThemeColorStudio';
@@ -81,19 +82,15 @@ export function SettingsTab({ onBackToContent }: SettingsTabProps) {
     if (!draft || !isDirty || saving) return;
     setSaving(true);
     try {
-      const r = await fetch('/api/admin/config', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...draft, show_variants: false }),
-      });
-      if (!r.ok) throw new Error('save');
-      await reload({ silent: true });
-      setToastVariant('success');
-      setToastMessage('Lưu thành công');
-    } catch {
-      setToastVariant('error');
-      setToastMessage('Không lưu được. Thử lại sau.');
+      const r = await saveConfig(draft);
+      if (r.ok) {
+        await reload({ silent: true });
+        setToastVariant('success');
+        setToastMessage('Lưu thành công');
+      } else {
+        setToastVariant('error');
+        setToastMessage('Không lưu được. Thử lại sau.');
+      }
     } finally {
       setSaving(false);
     }

@@ -1,6 +1,32 @@
-import type { ProductSnapshot, WidgetBlockRow, WidgetContentType } from './widget.js';
+import type {
+  AdminConfiguredContentItem,
+  ProductSnapshot,
+  WidgetBlockHistoryItem,
+  WidgetBlockRow,
+  WidgetContentType,
+} from './widget.js';
 
 /** Hợp đồng request/response của /api/admin/* — dùng chung client (services) và server (route). */
+
+/** GET /api/admin/block-history?limit&offset */
+export interface AdminBlockHistoryPage {
+  items?: WidgetBlockHistoryItem[];
+  total?: number;
+  limit?: number;
+  offset?: number;
+  /** Email người vận hành shop (hiển thị "ai đã sửa"). `shop_email` là tên cũ, cùng giá trị. */
+  operator_email?: string | null;
+  shop_email?: string | null;
+}
+
+/** GET /api/admin/contents-with-blocks — nội dung đã có block trong app. */
+export interface AdminConfiguredContentsPage {
+  items?: AdminConfiguredContentItem[];
+  page?: number;
+  page_size?: number;
+  has_more?: boolean;
+  total?: number;
+}
 
 /** GET /api/admin/content-detail */
 export interface AdminContentDetail {
