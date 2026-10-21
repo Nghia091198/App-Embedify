@@ -1,4 +1,5 @@
 import { api } from '@/client/lib/apiClient';
+import { ApiRoute, buildApiPath } from '@/shared/constants/apiRoutes';
 import { requiresBlogId } from '@/shared/constants/contentType';
 import type { AdminBlocksResponse, SaveBlocksRequest, SaveBlocksResponse } from '@/shared/types/adminApi';
 import type { ContentRef } from '@/shared/types/widget';
@@ -15,7 +16,7 @@ export interface GetBlocksOptions {
 
 export function getBlocks(content: ContentRef, { fresh = false }: GetBlocksOptions = {}) {
   return api.get<AdminBlocksResponse>(
-    `/api/admin/blocks/${encodeURIComponent(content.type)}/${encodeURIComponent(content.id)}`,
+    buildApiPath(ApiRoute.AdminBlocksOfContent, { contentType: content.type, contentId: content.id }),
     {
       query: requiresBlogId(content.type) && content.blogId ? { blog_id: content.blogId } : undefined,
       cache: 'no-store',
@@ -25,5 +26,5 @@ export function getBlocks(content: ContentRef, { fresh = false }: GetBlocksOptio
 }
 
 export function saveContentBlocks(request: SaveBlocksRequest) {
-  return api.post<SaveBlocksResponse>('/api/admin/blocks', request);
+  return api.post<SaveBlocksResponse>(ApiRoute.AdminBlocks, request);
 }

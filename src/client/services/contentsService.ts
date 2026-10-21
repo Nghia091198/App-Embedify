@@ -1,4 +1,5 @@
 import { api } from '@/client/lib/apiClient';
+import { ApiRoute } from '@/shared/constants/apiRoutes';
 import { requiresBlogId } from '@/shared/constants/contentType';
 import type { AdminConfiguredContentsPage, AdminContentDetail } from '@/shared/types/adminApi';
 import type { AdminContentsResponse, ContentRef, WidgetContentType } from '@/shared/types/widget';
@@ -13,7 +14,7 @@ export interface ListContentsInput {
 }
 
 export function listContents({ type, page, q, signal }: ListContentsInput) {
-  return api.get<AdminContentsResponse>('/api/admin/contents', {
+  return api.get<AdminContentsResponse>(ApiRoute.AdminContents, {
     query: { type, page, q },
     signal,
     cache: 'no-store',
@@ -22,7 +23,7 @@ export function listContents({ type, page, q, signal }: ListContentsInput) {
 
 /** Chi tiết 1 nội dung (title, body_html…) để soạn block. */
 export function getContentDetail(content: ContentRef) {
-  return api.get<AdminContentDetail | null>('/api/admin/content-detail', {
+  return api.get<AdminContentDetail | null>(ApiRoute.AdminContentDetail, {
     query: {
       type: content.type,
       id: content.id,
@@ -40,7 +41,7 @@ export interface ListConfiguredContentsInput {
 
 /** Nội dung đã có block trong app (panel "Đã thiết lập block"). */
 export function listConfiguredContents({ type, page, pageSize }: ListConfiguredContentsInput) {
-  return api.get<AdminConfiguredContentsPage>('/api/admin/contents-with-blocks', {
+  return api.get<AdminConfiguredContentsPage>(ApiRoute.AdminContentsWithBlocks, {
     query: { type, page, page_size: pageSize },
     cache: 'no-store',
   });

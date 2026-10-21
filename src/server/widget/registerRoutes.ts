@@ -61,6 +61,7 @@ import { hasHaravanWidgetMarkupInHtml } from '../../shared/lib/mergeBodyForHarav
 import { logger } from '../lib/logger.js';
 import { sendError } from '../lib/http/sendError.js';
 import { ApiErrorCode } from '../../shared/constants/apiErrors.js';
+import { ApiRoute } from '../../shared/constants/apiRoutes.js';
 import { sanitizeThemeColorCss } from './config/themeColor.js';
 import type {
   ContentRef,
@@ -1042,12 +1043,12 @@ async function adminSnippetInstall(req: HaravanRequest, res: Response): Promise<
 export function registerWidgetRoutes(app: express.Express): void {
   const json = express.json({ limit: '4mb' });
 
-  app.get('/api/widget/blocks', corsWidgetPublic, (req, res, next) => {
+  app.get(ApiRoute.WidgetBlocks, corsWidgetPublic, (req, res, next) => {
     void getPublicBlocks(req, res).catch(next);
   });
 
   /** Public proxy: iframe (app domain) → app server → Haravan storefront /cart/add.js — bypass cross-origin. */
-  app.options('/api/storefront/cart-add', (_req, res) => {
+  app.options(ApiRoute.StorefrontCartAdd, (_req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
@@ -1055,28 +1056,28 @@ export function registerWidgetRoutes(app: express.Express): void {
     res.status(204).end();
   });
   app.post(
-    '/api/storefront/cart-add',
+    ApiRoute.StorefrontCartAdd,
     express.json({ limit: '64kb' }),
     (req, res, next) => {
       void storefrontCartAddProxy(req, res).catch(next);
     },
   );
 
-  app.get('/api/admin/blocks/:contentType/:contentId', loadHaravanSession, asyncMw(adminGetBlocks));
-  app.get('/api/admin/block-history', loadHaravanSession, asyncMw(adminGetBlockHistory));
-  app.post('/api/admin/blocks', json, loadHaravanSession, asyncMw(adminPostBlocks));
-  app.post('/api/admin/cleanup-orphan-blocks', json, loadHaravanSession, asyncMw(adminCleanupOrphanBlocks));
+  app.get(ApiRoute.AdminBlocksOfContent, loadHaravanSession, asyncMw(adminGetBlocks));
+  app.get(ApiRoute.AdminBlockHistory, loadHaravanSession, asyncMw(adminGetBlockHistory));
+  app.post(ApiRoute.AdminBlocks, json, loadHaravanSession, asyncMw(adminPostBlocks));
+  app.post(ApiRoute.AdminCleanupOrphanBlocks, json, loadHaravanSession, asyncMw(adminCleanupOrphanBlocks));
 
-  app.get('/api/admin/config', loadHaravanSession, asyncMw(adminGetConfig));
-  app.post('/api/admin/config', json, loadHaravanSession, asyncMw(adminPostConfig));
+  app.get(ApiRoute.AdminConfig, loadHaravanSession, asyncMw(adminGetConfig));
+  app.post(ApiRoute.AdminConfig, json, loadHaravanSession, asyncMw(adminPostConfig));
 
-  app.get('/api/admin/contents-with-blocks/has', loadHaravanSession, asyncMw(adminContentsWithBlocksHas));
-  app.get('/api/admin/contents-with-blocks', loadHaravanSession, asyncMw(adminListContentsWithBlocks));
-  app.get('/api/admin/contents', loadHaravanSession, asyncMw(adminListContents));
-  app.get('/api/admin/products', loadHaravanSession, asyncMw(adminListProducts));
-  app.get('/api/admin/product-collections', loadHaravanSession, asyncMw(adminListProductCollections));
-  app.post('/api/admin/product-snapshots', json, loadHaravanSession, asyncMw(adminProductSnapshots));
-  app.get('/api/admin/content-detail', loadHaravanSession, asyncMw(adminContentDetail));
+  app.get(ApiRoute.AdminContentsWithBlocksHas, loadHaravanSession, asyncMw(adminContentsWithBlocksHas));
+  app.get(ApiRoute.AdminContentsWithBlocks, loadHaravanSession, asyncMw(adminListContentsWithBlocks));
+  app.get(ApiRoute.AdminContents, loadHaravanSession, asyncMw(adminListContents));
+  app.get(ApiRoute.AdminProducts, loadHaravanSession, asyncMw(adminListProducts));
+  app.get(ApiRoute.AdminProductCollections, loadHaravanSession, asyncMw(adminListProductCollections));
+  app.post(ApiRoute.AdminProductSnapshots, json, loadHaravanSession, asyncMw(adminProductSnapshots));
+  app.get(ApiRoute.AdminContentDetail, loadHaravanSession, asyncMw(adminContentDetail));
 
-  app.post('/api/admin/snippet/install', json, loadHaravanSession, asyncMw(adminSnippetInstall));
+  app.post(ApiRoute.AdminSnippetInstall, json, loadHaravanSession, asyncMw(adminSnippetInstall));
 }

@@ -1,4 +1,5 @@
 import { api } from '@/client/lib/apiClient';
+import { ApiRoute } from '@/shared/constants/apiRoutes';
 import type { AdminBlockHistoryPage } from '@/shared/types/adminApi';
 
 /** Lịch sử chỉnh sửa block (trang Lịch sử + dropdown trên header). */
@@ -10,7 +11,7 @@ export interface BlockHistoryPageInput {
 
 /** Ném lỗi khi thất bại — dùng trực tiếp làm `fetcher` của useSWRResource. */
 export async function fetchBlockHistoryPage({ limit, offset }: BlockHistoryPageInput): Promise<AdminBlockHistoryPage> {
-  const r = await api.get<AdminBlockHistoryPage>('/api/admin/block-history', {
+  const r = await api.get<AdminBlockHistoryPage>(ApiRoute.AdminBlockHistory, {
     query: { limit, offset },
     cache: 'no-store',
   });

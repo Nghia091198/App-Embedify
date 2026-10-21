@@ -1,4 +1,5 @@
 import { api } from '@/client/lib/apiClient';
+import { ApiRoute } from '@/shared/constants/apiRoutes';
 import { CONTENT_TYPES } from '@/shared/constants/contentType';
 import type { AdminConfigResponse } from '@/shared/types/adminApi';
 import type { WidgetConfigParsed, WidgetContentType } from '@/shared/types/widget';
@@ -20,7 +21,7 @@ export const NO_CONFIGURED_BLOCKS: ConfiguredBlocksByType = configuredBlocksFrom
 
 /** Lỗi → config null (màn hình hiện trạng thái đang tải / mặc định), không ném lỗi. */
 export async function getConfig(): Promise<AdminConfig> {
-  const r = await api.get<AdminConfigResponse>('/api/admin/config', { cache: 'no-store' });
+  const r = await api.get<AdminConfigResponse>(ApiRoute.AdminConfig, { cache: 'no-store' });
   if (!r.ok || !r.data) return { config: null, configuredBlocks: NO_CONFIGURED_BLOCKS };
   return {
     config: r.data.config ?? null,
@@ -30,7 +31,7 @@ export async function getConfig(): Promise<AdminConfig> {
 
 /** Lưu toàn bộ bản nháp. `show_variants` luôn tắt — chọn biến thể chưa hỗ trợ trên storefront. */
 export function saveConfig(draft: WidgetConfigParsed) {
-  return api.post<{ ok: boolean; config: WidgetConfigParsed }>('/api/admin/config', {
+  return api.post<{ ok: boolean; config: WidgetConfigParsed }>(ApiRoute.AdminConfig, {
     ...draft,
     show_variants: false,
   });

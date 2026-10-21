@@ -13,6 +13,7 @@ import {
 import { logger } from '../../lib/logger.js';
 import { sendError } from '../../lib/http/sendError.js';
 import { ApiErrorCode } from '../../../shared/constants/apiErrors.js';
+import { ApiRoute } from '../../../shared/constants/apiRoutes.js';
 import { emailFromShopInfo } from '../../../shared/lib/shopInfo.js';
 import { normalizeOAuthCallbackBody, OAUTH_CALLBACK_PATHS, oauthCallbackBodyMiddleware } from './callbackBody.js';
 import { getHaravanAuthConfig, missingHaravanEnv, OAUTH_STATE_TTL_MS } from './config.js';
@@ -29,15 +30,15 @@ import type { HaravanRequest } from '../types/index.js';
  *   POST /api/auth/logout
  */
 export function registerAuthRoutes(app: Express): void {
-  for (const p of ['/api/auth/install', '/api/auth/login']) {
+  for (const p of [ApiRoute.AuthInstall, ApiRoute.AuthLogin]) {
     app.get(p, (req, res) => void installHandler(req, res));
   }
   const callbackBody = oauthCallbackBodyMiddleware();
   for (const p of OAUTH_CALLBACK_PATHS) {
     app.post(p, callbackBody, (req, res) => void callbackHandler(req, res));
   }
-  app.get('/api/auth/me', loadHaravanSession, (req, res) => void meHandler(req as HaravanRequest, res));
-  app.post('/api/auth/logout', (_req, res) => {
+  app.get(ApiRoute.AuthMe, loadHaravanSession, (req, res) => void meHandler(req as HaravanRequest, res));
+  app.post(ApiRoute.AuthLogout, (_req, res) => {
     clearSessionCookie(res);
     res.json({ ok: true });
   });

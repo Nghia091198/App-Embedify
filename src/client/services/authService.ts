@@ -1,10 +1,11 @@
 import { api } from '@/client/lib/apiClient';
+import { ApiRoute } from '@/shared/constants/apiRoutes';
 import type { AuthMeResponse } from '@/shared/types/adminApi';
 
-/** Phiên đăng nhập merchant (OAuth Haravan). Path /api/auth/* là hợp đồng với Haravan Partners — không đổi. */
+/** Phiên đăng nhập merchant (OAuth Haravan). */
 
-export const AUTH_ME_PATH = '/api/auth/me';
-const AUTH_INSTALL_PATH = '/api/auth/install';
+export const AUTH_ME_PATH = ApiRoute.AuthMe;
+const AUTH_INSTALL_PATH = ApiRoute.AuthInstall;
 const OAUTH_ERROR_PARAM = 'auth_error';
 
 export function getCurrentMerchant(signal?: AbortSignal) {

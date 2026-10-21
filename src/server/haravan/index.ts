@@ -4,6 +4,7 @@ import express from 'express';
 import { logger } from '../lib/logger.js';
 import { sendError } from '../lib/http/sendError.js';
 import { ApiErrorCode } from '../../shared/constants/apiErrors.js';
+import { ApiRoute } from '../../shared/constants/apiRoutes.js';
 import { apiStatsHandler } from '../apiStatsRoute.js';
 import { errorHandler, requestLogger } from '../requestLogger.js';
 import { registerAuthRoutes } from './auth/routes.js';
@@ -39,11 +40,11 @@ export function createHaravanApp(): express.Express {
 
   app.use('/hook', createWebhookRouter());
 
-  app.post('/api/webhook/subscribe', loadHaravanSession, asyncHandler(subscribeHandler));
-  app.delete('/api/webhook/subscribe', loadHaravanSession, asyncHandler(unsubscribeHandler));
-  app.get('/api/webhook/status', loadHaravanSession, asyncHandler(webhookStatusHandler));
+  app.post(ApiRoute.WebhookSubscribe, loadHaravanSession, asyncHandler(subscribeHandler));
+  app.delete(ApiRoute.WebhookSubscribe, loadHaravanSession, asyncHandler(unsubscribeHandler));
+  app.get(ApiRoute.WebhookStatus, loadHaravanSession, asyncHandler(webhookStatusHandler));
 
-  app.get('/api/internal/api-stats', apiStatsHandler);
+  app.get(ApiRoute.InternalApiStats, apiStatsHandler);
 
   registerWidgetRoutes(app);
 

@@ -1,4 +1,5 @@
 import { api } from '@/client/lib/apiClient';
+import { ApiRoute } from '@/shared/constants/apiRoutes';
 import type { AdminProductSnapshotsResponse } from '@/shared/types/adminApi';
 import type { AdminProductsResponse, ProductCustomCollectionItem, ProductSnapshot } from '@/shared/types/widget';
 
@@ -16,7 +17,7 @@ export interface ListProductsInput {
 }
 
 export function listProducts({ page, q, collectionId, signal }: ListProductsInput) {
-  return api.get<AdminProductsResponse>('/api/admin/products', {
+  return api.get<AdminProductsResponse>(ApiRoute.AdminProducts, {
     query: { page, q, ...(collectionId ? { collection_id: collectionId } : {}) },
     signal,
     cache: 'no-store',
@@ -24,7 +25,7 @@ export function listProducts({ page, q, collectionId, signal }: ListProductsInpu
 }
 
 export function listProductCollections(signal?: AbortSignal) {
-  return api.get<{ items?: ProductCustomCollectionItem[] }>('/api/admin/product-collections', {
+  return api.get<{ items?: ProductCustomCollectionItem[] }>(ApiRoute.AdminProductCollections, {
     signal,
     cache: 'no-store',
   });
@@ -33,7 +34,7 @@ export function listProductCollections(signal?: AbortSignal) {
 /** Snapshot đầy đủ (ảnh, giá, biến thể) theo id. Lỗi → mảng rỗng. */
 export async function fetchProductSnapshots(ids: string[]): Promise<ProductSnapshot[]> {
   if (ids.length === 0) return [];
-  const r = await api.post<AdminProductSnapshotsResponse>('/api/admin/product-snapshots', {
+  const r = await api.post<AdminProductSnapshotsResponse>(ApiRoute.AdminProductSnapshots, {
     ids: ids.slice(0, MAX_SNAPSHOT_IDS_PER_REQUEST),
   });
   return r.ok ? (r.data?.snapshots ?? []) : [];
