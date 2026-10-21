@@ -29,7 +29,13 @@ import {
 } from '../db/widgetConfig.js';
 import { loadHaravanSession } from '../haravan/auth/session.js';
 import type { HaravanRequest } from '../haravan/types/index.js';
-import { parseContentType } from '../../shared/constants/contentType.js';
+import {
+  ContentType,
+  isEditorialContent,
+  isMissingBlogId,
+  parseContentType,
+  requiresBlogId,
+} from '../../shared/constants/contentType.js';
 import { renderBlockHtml } from '../../shared/lib/blockRenderer.js';
 import { resolveWidgetFontFamily } from '../../shared/lib/widgetFont.js';
 import { createOmniClient } from '../haravan/api/client.js';
@@ -54,6 +60,7 @@ import { hasHaravanWidgetMarkupInHtml } from '../../shared/lib/mergeBodyForHarav
 import { logger } from '../lib/logger.js';
 import { sanitizeThemeColorCss } from './config/themeColor.js';
 import type {
+  ContentRef,
   ProductSnapshot,
   WidgetBlockInput,
   WidgetBlockRow,
@@ -109,7 +116,7 @@ async function checkContentExistsAndHasBody(
   contentId: string,
   blogId?: string,
 ): Promise<'exists' | 'deleted' | 'empty_body'> {
-  if (type === 'product') return 'exists';
+  if (!isEditorialContent(type)) return 'exists';
   try {
     const r = await createOmniClient(token).content.get(type, contentId, blogId);
     if (!r.ok) return 'deleted';
@@ -244,11 +251,11 @@ async function getPublicBlocks(req: Request, res: Response): Promise<void> {
     let rows = await listBlocksForContent(orgId, contentType, contentId);
 
     let resolvedBlogId = blogId;
-    if (contentType === 'article' && !resolvedBlogId) {
+    if (requiresBlogId(contentType) && !resolvedBlogId) {
       const fromRow = rows.find((r) => r.blog_id)?.blog_id;
       if (fromRow) resolvedBlogId = String(fromRow).trim();
     }
-    if (contentType === 'article' && !resolvedBlogId) {
+    if (isMissingBlogId({ type: contentType, id: contentId, blogId: resolvedBlogId })) {
       res.status(400).json({ error: 'blog_id_required' });
       return;
     }
@@ -349,7 +356,7 @@ async function adminGetBlocks(req: HaravanRequest, res: Response): Promise<void>
     res.status(400).json({ error: 'bad_params' });
     return;
   }
-  if (contentType === 'article' && !blogId) {
+  if (isMissingBlogId({ type: contentType, id: contentId, blogId })) {
     res.status(400).json({ error: 'blog_id_required' });
     return;
   }
@@ -362,7 +369,7 @@ async function adminGetBlocks(req: HaravanRequest, res: Response): Promise<void>
       if (body != null) haravan_has_widget_markup = hasHaravanWidgetMarkupInHtml(body);
     }
 
-    if (rows.length > 0 && (contentType === 'article' || contentType === 'page')) {
+    if (rows.length > 0 && isEditorialContent(contentType)) {
       const deleteOrphans = await shouldDeleteOrphanBlocks(token, contentType, contentId, blogId);
       if (deleteOrphans) {
         await replaceBlocksForContent(orgId, contentType, contentId, []);
@@ -460,7 +467,7 @@ async function adminPostBlocks(req: HaravanRequest, res: Response): Promise<void
     res.status(400).json({ error: 'invalid_body' });
     return;
   }
-  if (contentType === 'article' && !blogId) {
+  if (isMissingBlogId({ type: contentType, id: contentId, blogId })) {
     res.status(400).json({ error: 'blog_id_required' });
     return;
   }
@@ -593,15 +600,14 @@ async function adminPostBlocks(req: HaravanRequest, res: Response): Promise<void
         app_origin_source,
         app_origin_used: appOrigin,
       };
-      const t = await pushWidgetBlocksToHaravanBody(
-        token,
-        contentType,
-        contentId,
-        contentType === 'article' ? blogId : undefined,
-        saved,
-        publicFlags(cfg, null),
-        { appOrigin, orgId },
-      );
+      const t = await pushWidgetBlocksToHaravanBody({
+        accessToken: token,
+        content: { type: contentType, id: contentId, blogId: requiresBlogId(contentType) ? blogId : undefined },
+        blocks: saved,
+        flags: publicFlags(cfg, null),
+        appOrigin,
+        orgId,
+      });
       haravan_touched = t.ok;
       haravan_touch_error = t.ok ? undefined : t.message;
       if (!t.ok) {
@@ -650,12 +656,12 @@ async function adminCleanupOrphanBlocks(req: HaravanRequest, res: Response): Pro
     const seen = new Map<string, { content_type: WidgetContentType; content_id: string }>();
     for (const row of data ?? []) {
       const rec = row as { content_type?: string; content_id?: string };
-      const ct = rec.content_type;
+      const ct = parseContentType(rec.content_type);
       const cid = rec.content_id != null ? String(rec.content_id).trim() : '';
-      if (!cid || (ct !== 'article' && ct !== 'page' && ct !== 'product')) continue;
+      if (!cid || !ct) continue;
       const key = `${ct}:${cid}`;
       if (!seen.has(key)) {
-        seen.set(key, { content_type: ct as WidgetContentType, content_id: cid });
+        seen.set(key, { content_type: ct, content_id: cid });
       }
     }
 
@@ -664,15 +670,24 @@ async function adminCleanupOrphanBlocks(req: HaravanRequest, res: Response): Pro
     const details: Array<{ content_type: string; content_id: string; reason: string }> = [];
 
     for (const item of seen.values()) {
-      if (item.content_type === 'product') continue;
-      if (item.content_type === 'article') {
-        articles_skipped += 1;
-        continue;
+      switch (item.content_type) {
+        case ContentType.Product:
+          continue;
+        case ContentType.Article:
+          // Không có blog_id trong DB → không gọi được Haravan; adminGetBlocks dọn khi merchant mở bài.
+          articles_skipped += 1;
+          continue;
+        case ContentType.Page:
+          break;
+        default: {
+          const unhandled: never = item.content_type;
+          throw new Error(`unhandled content type ${String(unhandled)}`);
+        }
       }
 
-      const status = await checkContentExistsAndHasBody(token, 'page', item.content_id, undefined);
+      const status = await checkContentExistsAndHasBody(token, ContentType.Page, item.content_id, undefined);
       if (status === 'deleted' || status === 'empty_body') {
-        await replaceBlocksForContent(orgId, 'page', item.content_id, []);
+        await replaceBlocksForContent(orgId, ContentType.Page, item.content_id, []);
         cleaned += 1;
         details.push({
           content_type: item.content_type,
@@ -835,7 +850,7 @@ async function adminListContentsWithBlocks(req: HaravanRequest, res: Response): 
   try {
     const keys = await listDistinctConfiguredContentKeys(orgId, contentType);
     const { slice, has_more, total } = paginateConfiguredKeys(keys, page, pageSize);
-    const items = await hydrateConfiguredContentItems(token, contentType, slice);
+    const items = await hydrateConfiguredContentItems({ accessToken: token, contentType, keys: slice });
     res.setHeader('Cache-Control', 'no-store');
     res.json({ items, page, page_size: pageSize, has_more, total });
   } catch (err) {
@@ -852,28 +867,36 @@ async function adminListContents(req: HaravanRequest, res: Response): Promise<vo
     res.status(403).json({ error: 'no_org' });
     return;
   }
-  const type = String(req.query.type ?? 'article');
+  const type = parseContentType(String(req.query.type ?? '')) ?? ContentType.Article;
   const page = Math.max(1, Number(req.query.page ?? 1));
   const q = String(req.query.q ?? '');
   const cfg = await getWidgetConfigParsed(orgId);
-  if (type === 'page') {
-    const data = await listPagesContent(token, page, 20, q);
-    res.setHeader('Cache-Control', 'no-store');
-    res.json(data);
-    return;
-  }
-  if (type === 'product') {
-    const data = await listProductsAsContent(token, page, 20, q, cfg.show_hidden_products);
-    if (!cfg.show_hidden_products) {
-      data.items = data.items.filter((i) => i.published !== false);
-    }
-    res.setHeader('Cache-Control', 'no-store');
-    res.json(data);
-    return;
-  }
-  const data = await listArticlesAggregated(token, page, 20, q);
   res.setHeader('Cache-Control', 'no-store');
-  res.json(data);
+  res.json(await listContentsOfType({ token, type, page, q, showHiddenProducts: cfg.show_hidden_products }));
+}
+
+const CONTENT_LIST_PAGE_SIZE = 20;
+
+function listContentsOfType(input: {
+  token: string;
+  type: ContentType;
+  page: number;
+  q: string;
+  showHiddenProducts: boolean;
+}) {
+  const { token, type, page, q, showHiddenProducts } = input;
+  switch (type) {
+    case ContentType.Article:
+      return listArticlesAggregated(token, page, CONTENT_LIST_PAGE_SIZE, q);
+    case ContentType.Page:
+      return listPagesContent(token, page, CONTENT_LIST_PAGE_SIZE, q);
+    case ContentType.Product:
+      return listProductsAsContent(token, page, CONTENT_LIST_PAGE_SIZE, q, showHiddenProducts);
+    default: {
+      const unhandled: never = type;
+      return unhandled;
+    }
+  }
 }
 
 async function adminListProductCollections(req: HaravanRequest, res: Response): Promise<void> {
@@ -943,22 +966,26 @@ async function adminContentDetail(req: HaravanRequest, res: Response): Promise<v
     res.status(400).json({ error: 'bad_params' });
     return;
   }
-  if (type === 'article') {
-    if (!blogId) {
-      res.status(400).json({ error: 'blog_id_required' });
-      return;
+  if (isMissingBlogId({ type, id, blogId })) {
+    res.status(400).json({ error: 'blog_id_required' });
+    return;
+  }
+  res.json((await fetchContentDetail(token, { type, id, blogId })) ?? null);
+}
+
+function fetchContentDetail(token: string, content: ContentRef) {
+  switch (content.type) {
+    case ContentType.Article:
+      return getArticle(token, content.blogId ?? '', content.id);
+    case ContentType.Page:
+      return getPage(token, content.id);
+    case ContentType.Product:
+      return getProductDetail(token, content.id);
+    default: {
+      const unhandled: never = content.type;
+      return unhandled;
     }
-    const a = await getArticle(token, blogId, id);
-    res.json(a ?? null);
-    return;
   }
-  if (type === 'page') {
-    const p = await getPage(token, id);
-    res.json(p ?? null);
-    return;
-  }
-  const p = await getProductDetail(token, id);
-  res.json(p ?? null);
 }
 
 async function adminSnippetInstall(req: HaravanRequest, res: Response): Promise<void> {

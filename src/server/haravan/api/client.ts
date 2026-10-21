@@ -1,4 +1,5 @@
 import type { WidgetContentType } from '../../../shared/types/widget.js';
+import { requiresBlogId } from '../../../shared/constants/contentType.js';
 import { haravanJson } from './transport.js';
 import type { HttpErrorKind } from '../../lib/http/httpClient.js';
 import { logger } from '../../lib/logger.js';
@@ -165,7 +166,7 @@ export function createOmniClient(accessToken: string, options: OmniClientOptions
      */
     content: {
       get: (type: WidgetContentType, id: string, blogId?: string): Promise<OmniResult<HrvContent>> => {
-        if (type === 'article' && !blogId) return Promise.resolve(invalid('blog_id_required'));
+        if (requiresBlogId(type) && !blogId) return Promise.resolve(invalid('blog_id_required'));
         return get<HrvContent>(E.content(type, id, blogId), CONTENT_KEY[type]);
       },
       update: (
@@ -174,7 +175,7 @@ export function createOmniClient(accessToken: string, options: OmniClientOptions
         blogId: string | undefined,
         entity: Partial<HrvContent>,
       ): Promise<OmniResult<HrvContent>> => {
-        if (type === 'article' && !blogId) return Promise.resolve(invalid('blog_id_required'));
+        if (requiresBlogId(type) && !blogId) return Promise.resolve(invalid('blog_id_required'));
         const key = CONTENT_KEY[type];
         return call<HrvContent>(E.content(type, id, blogId), key, { method: 'PUT', body: { [key]: entity } });
       },

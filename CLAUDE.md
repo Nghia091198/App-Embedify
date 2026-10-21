@@ -51,6 +51,8 @@ public/            # widget-snippet.js, widget-frame.html — URL cố định, 
 - Không viết cứng chuỗi/số có ý nghĩa nghiệp vụ (loại nội dung, mã lỗi, route, class embed, giới hạn).
 - Dùng object `as const` + type suy ra — không dùng TypeScript `enum`.
 - Đặt tên cho điều kiện lặp lại (vd. `requiresBlogId(type)` thay vì `type === 'article' && …`).
+- Rẽ nhánh theo một giá trị hữu hạn (ContentType, status…) → `switch` + nhánh `default` gán `never` để quên case là lỗi build. Không dùng chuỗi `if … else if` cho việc này.
+- Function có từ 3 tham số trở lên (hoặc có tham số cùng kiểu dễ nhầm thứ tự) → nhận MỘT object input có type đặt tên, vd. `pushWidgetBlocks({ accessToken, content, blocks })`.
 
 ## 🛠️ Công cụ bắt buộc dùng
 - Log server: `logger` (`server/lib/logger.ts`) — không `console.*` (trừ script CLI).

@@ -3,6 +3,14 @@ import type { ContentType } from '../constants/contentType.js';
 /** Alias giữ tương thích — dùng `ContentType` (shared/constants/contentType) cho code mới. */
 export type WidgetContentType = ContentType;
 
+/** Tham chiếu tới MỘT nội dung trên Haravan — dùng làm input thay cho bộ (type, id, blogId) rời rạc. */
+export interface ContentRef {
+  type: ContentType;
+  id: string;
+  /** Bắt buộc khi type = article (bài viết nằm trong blog). */
+  blogId?: string;
+}
+
 export type BlockPosition = 'start' | `after_p_${number}` | 'end';
 
 export type BlockDisplayType = 'grid' | 'slider';
