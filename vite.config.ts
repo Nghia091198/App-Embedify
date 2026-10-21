@@ -70,7 +70,6 @@ function haravanOAuthBodyPrePlugin(): Plugin {
     name: 'haravan-oauth-body-connect-pre',
     enforce: 'pre',
     configureServer: attach,
-    configurePreviewServer: attach,
   };
 }
 
@@ -128,55 +127,16 @@ function widgetBackendPlugin(): Plugin {
         })();
       });
     },
-    configurePreviewServer(server) {
-      let authApp: Connect.NextHandleFunction | undefined;
-
-      server.middlewares.use(widgetPublicAssetCacheMiddleware());
-
-      server.middlewares.use(async (req, res, next) => {
-        try {
-          if (req.method !== 'GET') {
-            next();
-            return;
-          }
-          const pathname = req.url?.split('?')[0] ?? '';
-          if (!isOAuthCallbackPath(pathname)) {
-            next();
-            return;
-          }
-          const distIndex = path.resolve(__dirname, 'dist/index.html');
-          const html = await fs.readFile(distIndex, 'utf-8');
-          res.statusCode = 200;
-          res.setHeader('Content-Type', 'text/html; charset=utf-8');
-          res.end(html);
-        } catch {
-          next();
-        }
-      });
-
-      server.middlewares.use((req, res, next) => {
-        const pathname = req.url?.split('?')[0] ?? '/';
-        if (!shouldForwardToBackend(pathname)) {
-          next();
-          return;
-        }
-        void (async () => {
-          try {
-            if (!authApp) {
-              const mod = await import('./src/server/app');
-              authApp = mod.createBackendApp() as Connect.NextHandleFunction;
-            }
-            void authApp(req, res, next);
-          } catch (e) {
-            next(e);
-          }
-        })();
-      });
-    },
   };
 }
 
-export default defineConfig(({ mode }) => {
+/**
+ * - `vite`               : dev — admin SPA + Express (/api, /hook) qua middleware ở trên.
+ * - `vite build`         : build admin SPA → dist/
+ * - `vite build --ssr …` : build server production → dist-server/ (chạy: node dist-server/index.js)
+ *   Production KHÔNG dùng `vite preview` nữa — xem src/server/index.ts.
+ */
+export default defineConfig(({ mode, isSsrBuild }) => {
   const env = loadEnv(mode, process.cwd(), '');
   Object.assign(process.env, env);
 
@@ -188,13 +148,16 @@ export default defineConfig(({ mode }) => {
     server: {
       allowedHosts: true,
     },
-    preview: {
-      port: 8090,
-      host: true,
-      allowedHosts: true,
-    },
-    build: {
-      outDir: 'dist',
-    },
+    build: isSsrBuild
+      ? {
+          outDir: 'dist-server',
+          emptyOutDir: true,
+          target: 'node20',
+          copyPublicDir: false,
+          rollupOptions: { output: { entryFileNames: 'index.js' } },
+        }
+      : {
+          outDir: 'dist',
+        },
   };
 });

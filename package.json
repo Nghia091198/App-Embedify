@@ -5,8 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "npm run typecheck:boundaries && tsc --noEmit -p tsconfig.app.json && vite build",
-    "preview": "vite preview",
+    "build": "npm run typecheck:boundaries && tsc --noEmit -p tsconfig.app.json && vite build && npm run build:server",
+    "build:server": "vite build --ssr src/server/index.ts",
+    "start": "node dist-server/index.js",
+    "preview": "node dist-server/index.js",
     "lint": "eslint .",
     "test": "vitest run",
     "restructure": "node scripts/restructure-src.mjs",

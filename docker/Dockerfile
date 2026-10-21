@@ -1,6 +1,5 @@
-# Vite build + preview
-# Express auth / webhook / proxy chạy trong vite preview (vite.config.ts middleware)
-# Không dùng nginx static — cần vite preview để mount Express handlers
+# Build: admin SPA → dist/  +  server production → dist-server/
+# Run:   node dist-server/index.js — KHÔNG cần vite, tsx hay mã nguồn src/ lúc chạy.
 
 FROM node:20-bookworm-slim AS deps
 WORKDIR /app
@@ -19,26 +18,34 @@ COPY index.html vite.config.ts tsconfig.json tsconfig.app.json tsconfig.node.jso
 COPY postcss.config.js tailwind.config.js ./
 COPY src ./src
 COPY public ./public
-RUN rm -rf dist node_modules/.vite && \
+RUN rm -rf dist dist-server node_modules/.vite && \
     node_modules/.bin/vite build && \
-    sed -i '/src="\/src\/client\/app\/index\.tsx"/d' dist/index.html
+    sed -i '/src="\/src\/client\/app\/index\.tsx"/d' dist/index.html && \
+    node_modules/.bin/vite build --ssr src/server/index.ts
+
+# Chỉ dependency chạy thật (express, supabase, ws, cookie-parser…) — không kéo vite/typescript/vitest vào image.
+FROM node:20-bookworm-slim AS prod-deps
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
+
 FROM node:20-bookworm-slim AS runner
 WORKDIR /app
-ENV NODE_ENV=production
+ENV NODE_ENV=production \
+    PORT=8090 \
+    HOST=0.0.0.0
 
-# Preview cần vite + plugin + toàn bộ src/ (Express handlers trong vite.config.ts)
-COPY --from=build /app/node_modules    ./node_modules
-COPY --from=build /app/package.json    ./
-COPY --from=build /app/package-lock.json ./
-COPY --from=build /app/dist            ./dist
-COPY --from=build /app/index.html      ./
-COPY --from=build /app/vite.config.ts  ./
-COPY --from=build /app/tsconfig.json   ./
-COPY --from=build /app/tsconfig.node.json ./
-COPY --from=build /app/tsconfig.app.json  ./
-COPY --from=build /app/src             ./src
+COPY --from=prod-deps /app/node_modules ./node_modules
+COPY --from=build /app/package.json ./
+COPY --from=build /app/dist ./dist
+COPY --from=build /app/dist-server ./dist-server
 
+USER node
 EXPOSE 8090
 
-# tsx lets Node resolve dynamic imports of ./src/**/*.ts from vite.config.ts during preview
-CMD ["node", "--import", "tsx/esm", "./node_modules/.bin/vite", "preview", "--host", "0.0.0.0", "--port", "8090"]
+# Image slim không có curl → kiểm tra bằng chính node.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||8090)+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+
+# Nhận SIGTERM trực tiếp (không qua npm) → server đóng kết nối gọn khi `docker stop`.
+CMD ["node", "dist-server/index.js"]
