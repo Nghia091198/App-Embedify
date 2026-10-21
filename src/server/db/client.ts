@@ -1,44 +1,40 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient, type SupabaseClientOptions } from '@supabase/supabase-js';
 import ws from 'ws';
 
-const url =
-  process.env.SUPABASE_URL?.trim() ||
-  process.env.VITE_SUPABASE_URL?.trim() ||
-  (typeof import.meta !== 'undefined' ? String(import.meta.env?.VITE_SUPABASE_URL ?? '') : '') ||
-  '';
-const anon =
-  process.env.SUPABASE_ANON_KEY?.trim() ||
-  process.env.VITE_SUPABASE_ANON_KEY?.trim() ||
-  (typeof import.meta !== 'undefined' ? String(import.meta.env?.VITE_SUPABASE_ANON_KEY ?? '') : '') ||
-  '';
-
 /**
- * Node &lt; 22 không có `globalThis.WebSocket` — Realtime của supabase-js cần package `ws`.
- * Trình duyệt có WebSocket sẵn → không truyền transport.
+ * Supabase cho SERVER (service role). Chỉ đọc process.env — vite.config / entry server nạp .env vào đây.
+ * Client trình duyệt không truy cập Supabase trực tiếp (mọi dữ liệu đi qua /api/*).
  */
-function supabaseRealtimeOptions(): {
-  realtime?: { transport: typeof WebSocket };
-} {
-  if (typeof globalThis.WebSocket === 'function') {
-    return {};
-  }
-  return {
-    realtime: {
-      transport: ws as unknown as typeof WebSocket,
-    },
-  };
+
+type RealtimeTransport = NonNullable<NonNullable<SupabaseClientOptions<'public'>['realtime']>['transport']>;
+
+function supabaseUrl(): string {
+  return process.env.SUPABASE_URL?.trim() || process.env.VITE_SUPABASE_URL?.trim() || '';
 }
 
-const sharedOpts = supabaseRealtimeOptions();
+/** Node < 22 không có `globalThis.WebSocket` — Realtime của supabase-js cần package `ws`. */
+function realtimeOptions(): Pick<SupabaseClientOptions<'public'>, 'realtime'> {
+  const hasNativeWebSocket = typeof (globalThis as { WebSocket?: unknown }).WebSocket === 'function';
+  return hasNativeWebSocket ? {} : { realtime: { transport: ws as unknown as RealtimeTransport } };
+}
 
-export const isSupabaseConfigured = Boolean(url && anon);
-export const supabase = createClient(url, anon, sharedOpts);
+let adminClient: SupabaseClient | null = null;
+let adminClientKey = '';
 
-export function getSupabaseAdmin() {
+/** Client service-role dùng chung cho cả process (tạo 1 lần, tạo lại nếu URL/key đổi). */
+export function getSupabaseAdmin(): SupabaseClient {
+  const url = supabaseUrl();
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!url) throw new Error('SUPABASE_URL not set');
   if (!serviceKey) throw new Error('SUPABASE_SERVICE_ROLE_KEY not set');
-  return createClient(url, serviceKey, {
-    auth: { persistSession: false },
-    ...sharedOpts,
-  });
+
+  const cacheKey = `${url}|${serviceKey}`;
+  if (!adminClient || adminClientKey !== cacheKey) {
+    adminClient = createClient(url, serviceKey, {
+      auth: { persistSession: false },
+      ...realtimeOptions(),
+    });
+    adminClientKey = cacheKey;
+  }
+  return adminClient;
 }

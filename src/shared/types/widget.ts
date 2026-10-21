@@ -227,6 +227,11 @@ export interface AdminContentsResponse {
   has_more: boolean;
 }
 
+/** Nội dung đã cấu hình block (kèm số block) — server trả về, client hiển thị ở ConfiguredContentPanel. */
+export interface AdminConfiguredContentItem extends AdminContentListItem {
+  block_count: number;
+}
+
 export interface AdminProductsResponse {
   items: AdminContentListItem[];
   page: number;

@@ -1,10 +1,11 @@
 import type { ConfiguredContentKey } from '../db/widgetBlocksConfigured.js';
-import type { AdminContentListItem, WidgetContentType } from '../../shared/types/widget.js';
+import type {
+  AdminConfiguredContentItem,
+  WidgetContentType,
+} from '../../shared/types/widget.js';
 import { fetchProductsByIds, getArticle, getPage } from './haravanApi.js';
 
-export interface AdminConfiguredContentItem extends AdminContentListItem {
-  block_count: number;
-}
+export type { AdminConfiguredContentItem };
 
 export async function hydrateConfiguredContentItems(
   accessToken: string,

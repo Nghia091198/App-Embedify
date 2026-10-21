@@ -302,6 +302,8 @@ async function fetchHaravanProductsJsonPage(
     accessToken,
   );
   if (!ok || !data?.products) return [];
+  // TODO(omni): thay bằng HrvProduct khi chuyển haravanApi sang omniClient.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return data.products as any[];
 }
 

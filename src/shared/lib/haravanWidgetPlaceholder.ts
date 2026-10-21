@@ -1,4 +1,5 @@
 import type { WidgetContentType } from '../types/widget.js';
+import { base64UrlToUtf8, utf8ToBase64Url } from './base64url.js';
 
 /** Comment ngay sau `<!--wg:iframe-widget:N-->` — Haravan thường giữ comment khi strip `data-*` trên phần tử. */
 export const WG_EMBED_COMMENT_PREFIX = 'wg:embed:v1:';
@@ -83,13 +84,12 @@ export function encodeHaravanWidgetEmbedPayload(p: {
     bi: p.bi,
     ...(p.bid?.trim() ? { bid: p.bid.trim() } : {}),
   };
-  return Buffer.from(JSON.stringify(obj), 'utf8').toString('base64url');
+  return utf8ToBase64Url(JSON.stringify(obj));
 }
 
 export function decodeHaravanWidgetEmbedPayload(b64: string): HaravanWidgetEmbedPayloadV1 | null {
   try {
-    const buf = Buffer.from(b64.trim(), 'base64url');
-    const o = JSON.parse(buf.toString('utf8')) as HaravanWidgetEmbedPayloadV1;
+    const o = JSON.parse(base64UrlToUtf8(b64)) as HaravanWidgetEmbedPayloadV1;
     if (o.v !== 1 || typeof o.app !== 'string' || !o.app.trim()) return null;
     if (typeof o.org !== 'string' || !o.org) return null;
     if (!o.ct || !o.cid) return null;

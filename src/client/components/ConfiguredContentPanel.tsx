@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { ChevronLeft } from 'lucide-react';
-import type { AdminConfiguredContentItem } from '@/server/lib/hydrateConfiguredContentList';
-import type { AdminContentListItem, WidgetContentType } from '@/shared/types/widget';
+import type {
+  AdminConfiguredContentItem,
+  AdminContentListItem,
+  WidgetContentType,
+} from '@/shared/types/widget';
 import { ListRowThumbnail } from '@/client/components/ListRowThumbnail';
 import { cn } from '@/client/lib/cn';
 import { useInfiniteScroll } from '@/client/hooks/useInfiniteScroll';
