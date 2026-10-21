@@ -86,13 +86,5 @@ export interface HrvScriptTag extends Extra {
   display_scope?: string;
 }
 
-export interface HrvMetafield extends Extra {
-  id?: number;
-  namespace: string;
-  key: string;
-  value: string;
-  value_type?: string;
-}
-
 /** Nội dung có body_html (page / article / product) — dùng cho content.get/update. */
 export type HrvContent = HrvPage | HrvArticle | HrvProduct;

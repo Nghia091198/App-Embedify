@@ -1,4 +1,4 @@
-import { haravanTokenRequest, haravanUserInfo } from '../api/transport.js';
+import { HARAVAN_HOST, haravanRequest } from '../api/transport.js';
 import { decodeJwtPayload } from './jwt.js';
 import { logger } from '../../lib/logger.js';
 import { OAuthErrorCode } from '../../../shared/constants/oauthErrors.js';
@@ -12,6 +12,17 @@ import { getHaravanAuthConfig, HARAVAN_AUTHORIZE_URL, HARAVAN_SCOPES } from './c
  *   refreshTokens()      → làm mới access token
  * + resolveIdentity()    → xác định merchant là ai, CHỈ từ nguồn server-to-server.
  */
+
+const TOKEN_REQUEST_TIMEOUT_MS = 10_000;
+const USERINFO_TIMEOUT_MS = 8_000;
+
+/** /connect/userinfo — thông tin người cấp quyền, gọi bằng access token (server-to-server). */
+export function fetchUserInfo<T>(accessToken: string) {
+  return haravanRequest<T>(HARAVAN_HOST.Accounts, '/connect/userinfo', {
+    accessToken,
+    timeoutMs: USERINFO_TIMEOUT_MS,
+  });
+}
 
 export function buildAuthorizeUrl(input: { state: string; nonce: string; orgId?: string }): string {
   const { clientId, redirectUri } = getHaravanAuthConfig();
@@ -34,9 +45,11 @@ async function requestTokens(grant: Record<string, string>, purpose: string): Pr
     logger.error(`${purpose}: thiếu HARAVAN_CLIENT_ID / HARAVAN_CLIENT_SECRET`);
     return null;
   }
-  const res = await haravanTokenRequest<RawTokenResponse>(
-    new URLSearchParams({ ...grant, client_id: clientId, client_secret: clientSecret }),
-  );
+  const res = await haravanRequest<RawTokenResponse>(HARAVAN_HOST.Accounts, '/connect/token', {
+    method: 'POST',
+    form: new URLSearchParams({ ...grant, client_id: clientId, client_secret: clientSecret }),
+    timeoutMs: TOKEN_REQUEST_TIMEOUT_MS,
+  });
   const d = res.data;
   if (!res.ok || !d?.access_token) {
     logger.warn(`${purpose} failed`, { status: res.status, error: res.error, body: res.rawText.slice(0, 300) });
@@ -89,7 +102,7 @@ export async function resolveIdentity(input: {
 
   let claims: Record<string, unknown> | null = fromToken;
   if (!claims) {
-    const ui = await haravanUserInfo<Record<string, unknown>>(input.tokens.access_token);
+    const ui = await fetchUserInfo<Record<string, unknown>>(input.tokens.access_token);
     claims = ui.ok ? ui.data : null;
   }
   if (!claims) return { ok: false, error: OAuthErrorCode.NoIdToken };

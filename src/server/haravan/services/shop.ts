@@ -1,6 +1,6 @@
 import { isHaravanServiceEmail } from '../../../shared/lib/shopInfo.js';
 import { createOmniClient } from '../api/client.js';
-import { haravanUserInfo } from '../api/transport.js';
+import { fetchUserInfo } from '../auth/oauth.js';
 
 /** Thông tin cửa hàng và người vận hành (dùng khi cài app, trang admin, lịch sử block). */
 
@@ -41,7 +41,7 @@ export async function getHaravanOperatorEmail(
   const fromClaim = personEmail(hints?.claimEmail);
   if (fromClaim) return fromClaim;
 
-  const userInfo = await haravanUserInfo<{ email?: string }>(accessToken);
+  const userInfo = await fetchUserInfo<{ email?: string }>(accessToken);
   const fromUserInfo = userInfo.ok ? personEmail(userInfo.data?.email) : null;
   if (fromUserInfo) return fromUserInfo;
 

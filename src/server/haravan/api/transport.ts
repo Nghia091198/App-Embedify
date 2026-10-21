@@ -1,33 +1,33 @@
 import { httpRequest, parseJson, type HttpRequestOptions, type HttpResult } from '../../lib/http/httpClient.js';
 
 /**
- * Điểm gọi DUY NHẤT tới các domain của Haravan. Mỗi service có tên riêng để thống kê:
- *   haravan-api       → https://apis.haravan.com      (com/web REST)
- *   haravan-accounts  → https://accounts.haravan.com  (OAuth token, userinfo)
- *   haravan-webhook   → https://webhook.haravan.com   (subscribe webhook)
+ * Điểm gọi HTTP DUY NHẤT tới các domain của Haravan. Mỗi host có tên service riêng để log / thống kê.
+ * Không throw: lỗi mạng trả `{ ok: false, status: 0, error }`. Timeout / retry / log do httpClient đảm nhiệm.
  */
-const HARAVAN_API_BASE = 'https://apis.haravan.com';
-const HARAVAN_ACCOUNTS_BASE = 'https://accounts.haravan.com';
-const HARAVAN_WEBHOOK_BASE = 'https://webhook.haravan.com';
 
-type CallOptions = Omit<HttpRequestOptions, 'service'>;
+export const HARAVAN_HOST = {
+  /** Open API (Omni): /com/*, /web/* */
+  Api: { base: 'https://apis.haravan.com', service: 'haravan-api' },
+  /** OAuth: /connect/token, /connect/userinfo */
+  Accounts: { base: 'https://accounts.haravan.com', service: 'haravan-accounts' },
+  /** Đăng ký webhook: /api/subscribe */
+  Webhook: { base: 'https://webhook.haravan.com', service: 'haravan-webhook' },
+} as const;
 
-/** Header chuẩn cho mọi call Haravan — sửa ở đây là áp dụng cho toàn app. */
-function haravanHeaders(
-  accessToken: string,
-  contentType: 'json' | 'form' | 'none' = 'json',
-  extra?: Record<string, string>,
-): Record<string, string> {
-  return {
-    Authorization: `Bearer ${accessToken}`,
-    Accept: 'application/json',
-    ...(contentType === 'json' ? { 'Content-Type': 'application/json' } : {}),
-    ...(contentType === 'form' ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}),
-    ...(extra ?? {}),
-  };
+export type HaravanHost = (typeof HARAVAN_HOST)[keyof typeof HARAVAN_HOST];
+
+export interface HaravanRequestOptions {
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  /** Bearer token. Bỏ trống cho /connect/token (xác thực bằng client_secret trong form). */
+  accessToken?: string;
+  /** Body JSON. */
+  json?: unknown;
+  /** Body form-urlencoded (OAuth). Không dùng cùng `json`. */
+  form?: URLSearchParams;
+  timeoutMs?: HttpRequestOptions['timeoutMs'];
 }
 
-export interface HaravanJsonResult<T> {
+export interface HaravanResult<T> {
   ok: boolean;
   status: number;
   data: T | null;
@@ -35,56 +35,32 @@ export interface HaravanJsonResult<T> {
   error: HttpResult['error'];
 }
 
-/**
- * GET/PUT/POST/DELETE tới apis.haravan.com với header chuẩn. Code nghiệp vụ dùng createOmniClient (api/client.ts), không gọi trực tiếp.
- * Khác biệt: có timeout/retry/log, và lỗi network trả `{ ok:false, status:0 }` thay vì throw.
- */
-export async function haravanJson<T>(
+function headersFor({ accessToken, json, form }: HaravanRequestOptions): Record<string, string> {
+  return {
+    Accept: 'application/json',
+    ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+    ...(json !== undefined ? { 'Content-Type': 'application/json' } : {}),
+    ...(form ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}),
+  };
+}
+
+function bodyFor({ json, form }: HaravanRequestOptions): string | undefined {
+  if (form) return form.toString();
+  if (json !== undefined) return JSON.stringify(json);
+  return undefined;
+}
+
+export async function haravanRequest<T>(
+  host: HaravanHost,
   path: string,
-  accessToken: string,
-  init?: CallOptions,
-): Promise<HaravanJsonResult<T>> {
-  const res = await httpRequest(`${HARAVAN_API_BASE}${path}`, {
-    ...init,
-    service: 'haravan-api',
-    headers: haravanHeaders(accessToken, 'json', init?.headers as Record<string, string> | undefined),
-  });
-  return { ok: res.ok, status: res.status, data: parseJson<T>(res), rawText: res.rawText, error: res.error };
-}
-
-/** POST form tới accounts.haravan.com/connect/token (exchange code / refresh token). */
-export async function haravanTokenRequest<T>(form: URLSearchParams, init?: CallOptions): Promise<HaravanJsonResult<T>> {
-  const res = await httpRequest(`${HARAVAN_ACCOUNTS_BASE}/connect/token`, {
-    timeoutMs: 10_000,
-    ...init,
-    service: 'haravan-accounts',
-    method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: form.toString(),
-  });
-  return { ok: res.ok, status: res.status, data: parseJson<T>(res), rawText: res.rawText, error: res.error };
-}
-
-export async function haravanUserInfo<T>(accessToken: string, init?: CallOptions): Promise<HaravanJsonResult<T>> {
-  const res = await httpRequest(`${HARAVAN_ACCOUNTS_BASE}/connect/userinfo`, {
-    timeoutMs: 8_000,
-    ...init,
-    service: 'haravan-accounts',
-    headers: haravanHeaders(accessToken, 'none'),
-  });
-  return { ok: res.ok, status: res.status, data: parseJson<T>(res), rawText: res.rawText, error: res.error };
-}
-
-export async function haravanWebhookRequest<T>(
-  method: 'GET' | 'POST' | 'DELETE',
-  accessToken: string,
-  body?: unknown,
-): Promise<HaravanJsonResult<T>> {
-  const res = await httpRequest(`${HARAVAN_WEBHOOK_BASE}/api/subscribe`, {
-    service: 'haravan-webhook',
-    method,
-    headers: haravanHeaders(accessToken, body !== undefined ? 'json' : 'none'),
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+  options: HaravanRequestOptions = {},
+): Promise<HaravanResult<T>> {
+  const res = await httpRequest(`${host.base}${path}`, {
+    service: host.service,
+    method: options.method ?? 'GET',
+    headers: headersFor(options),
+    body: bodyFor(options),
+    ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
   });
   return { ok: res.ok, status: res.status, data: parseJson<T>(res), rawText: res.rawText, error: res.error };
 }
