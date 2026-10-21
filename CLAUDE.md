@@ -1,0 +1,81 @@
+# CLAUDE.md — Embedify (Haravan widget app)
+
+Web app: admin SPA (React + Vite) + server (Express, Node 20) + widget nhúng trên storefront Haravan.
+
+## ✍️ Code Style
+- Không viết comment giải thích code làm gì — đặt tên rõ ràng thay cho comment.
+- Chỉ comment khi có **ràng buộc bên ngoài** hoặc **lý do không hiển nhiên** (vd. "Redirect URI đã đăng ký trên Partners — không đổi", "`maxAge` tính bằng mili giây").
+- TypeScript strict; không `any` (dùng type `Hrv*` của Omni hoặc `unknown`).
+- Function components + hooks, không class component.
+
+## 📁 Project Structure
+```
+src/
+├── client/        # Admin SPA — chạy trên trình duyệt
+│   ├── app/       # App shell, entry
+│   ├── pages/     # Màn hình (MainPage, HistoryPage…)
+│   ├── components/# UI tái sử dụng
+│   ├── hooks/     # Custom hooks
+│   ├── stores/    # State dùng chung (context / Zustand)
+│   ├── services/  # Gọi /api/* qua apiClient
+│   └── utils/     # Hàm thuần chỉ dùng ở client
+├── server/        # Express — chạy trên Node
+│   ├── haravan/   # auth/ (cài app, session), webhook/
+│   ├── widget/    # Route /api/admin/*, /api/widget/*
+│   ├── api/       # Proxy storefront
+│   ├── db/        # Supabase (store phía server)
+│   ├── lib/       # omni/ (Haravan API), http/, logger…
+│   └── index.ts   # Entrypoint production
+├── shared/        # Dùng chung client + server — KHÔNG DOM, KHÔNG Node API
+│   ├── types/     # Type/interface dùng chung (request/response API)
+│   ├── constants/ # Hằng số, enum `as const`, hợp đồng embed
+│   └── lib/       # Hàm thuần dùng chung
+└── storefront/    # Code chạy trên shop của merchant
+tests/             # Mirror đúng cấu trúc src/ (tests/server/…, tests/shared/…)
+public/            # widget-snippet.js, widget-frame.html — URL cố định, shop đang trỏ vào
+```
+- `src/client/lib/` hiện có là cấu trúc cũ: code mới đặt vào `services/` hoặc `utils/`, chuyển dần khi chạm vào.
+
+## 🔄 Data flow and side effects
+- **Client:** `services` (apiClient → `/api/*`) → `stores` → `hooks` → `pages` / `components`
+- **Server:** route handler → `lib` / service (Omni gọi Haravan) → `db` (Supabase)
+- Component không gọi `fetch` trực tiếp; side effect nằm trong `services` / `hooks`.
+- Server không gọi Haravan bằng `fetch` hay path viết tay — dùng `createOmniClient(token)`.
+
+## 🚧 Ranh giới (build sẽ fail nếu vi phạm)
+- `client/`, `storefront/` không import `server/`; `server/` không import `client/`.
+- `shared/` chỉ import `shared/`; không dùng `Buffer`, `process`, `window`, `document`, `node:*`.
+- Kiểm tra: `npm run typecheck:boundaries` (đã nằm trong `npm run build`).
+
+## 🔤 Constants & types
+- Không viết cứng chuỗi/số có ý nghĩa nghiệp vụ (loại nội dung, mã lỗi, route, class embed, giới hạn).
+- Dùng object `as const` + type suy ra — không dùng TypeScript `enum`.
+- Đặt tên cho điều kiện lặp lại (vd. `requiresBlogId(type)` thay vì `type === 'article' && …`).
+
+## 🛠️ Công cụ bắt buộc dùng
+- Log server: `logger` (`server/lib/logger.ts`) — không `console.*` (trừ script CLI).
+- Gọi Haravan: `createOmniClient` (`server/lib/omni/`).
+- Gọi API từ client: `api` (`client/lib/apiClient.ts`).
+- ENV cài app: `getHaravanAuthConfig()` (`server/haravan/auth/config.ts`) — không đọc `process.env.HARAVAN_*` rải rác.
+
+## 🔐 Hợp đồng bên ngoài — KHÔNG đổi nếu chưa hỏi
+- Path callback OAuth: `/api/haravan/oauth/callback`, `/api/auth/callback`; `/api/auth/install`, `/api/auth/login`.
+- Cookie session `wg_sid`.
+- `/widget-snippet.js`, `/widget-frame.html`, `/hook`.
+- Định dạng embed trong body_html (`wg:embed:v1:`, class `wg-block-placeholder`, `data-wg-*`) — đã nằm trên shop đang chạy.
+
+## 🧪 Testing
+- Test đặt trong `tests/`, đúng đường dẫn tương ứng với `src/`, import bằng alias `@/…`.
+- Sửa logic → thêm/cập nhật test. Không xoá assertion của test cũ để cho pass.
+- Trước khi báo xong: `npm run build && npm test && npm run lint`.
+
+## 🔒 Context & File Reading
+- Chỉ đọc file trong project đang làm việc, và chỉ khi cần cho task hiện tại — không quét toàn bộ repo khi không cần.
+- Không đoán nội dung file — đọc trước khi sửa.
+- Không đọc / ghi `.env*`.
+- Thay đổi lớn (di chuyển nhiều file, đổi luồng đăng nhập, đổi hợp đồng bên ngoài): nêu kế hoạch và hỏi trước; commit mốc rollback trước khi làm.
+
+## 🧠 Core Principles
+- Write **simple, readable, maintainable** code.
+- Follow the **single responsibility principle**: one component / module, one job.
+- Avoid over-engineering: solve the problem, no more.
