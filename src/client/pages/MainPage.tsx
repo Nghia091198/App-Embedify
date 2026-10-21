@@ -26,7 +26,11 @@ import { buildHaravanAdminEditUrl } from '@/client/lib/haravanAdminLinks';
 import { hasHaravanWidgetMarkupInHtml } from '@/shared/lib/mergeBodyForHaravan';
 import { buildPositionOptions, countParagraphs } from '@/client/lib/positionParser';
 import { blocksNeedProductHydration } from '@/shared/lib/hydrateBlockProductsCache';
-import { hydrateBlocksViaAdminApi, reloadBlocksFromApi } from '@/client/lib/hydrateBlocksClient';
+import { hydrateBlocksViaAdminApi } from '@/client/lib/hydrateBlocksClient';
+import { getBlocks, saveContentBlocks } from '@/client/services/blocksService';
+import { getContentDetail, listContents } from '@/client/services/contentsService';
+import { fetchProductSnapshot, listProductCollections, listProducts } from '@/client/services/productsService';
+import type { SaveBlocksRequest } from '@/shared/types/adminApi';
 import { normalizeHaravanImageUrl } from '@/shared/lib/haravanImageUrl';
 import { resolveWidgetFontFamily } from '@/shared/lib/widgetFont';
 import {
@@ -128,22 +132,6 @@ function itemToSnapshot(it: AdminContentListItem): ProductSnapshot {
     variants: [],
     sku: it.sku ?? null,
   };
-}
-
-async function fetchProductSnapshotFromApi(productId: string): Promise<ProductSnapshot | null> {
-  try {
-    const r = await fetch('/api/admin/product-snapshots', {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ids: [productId] }),
-    });
-    if (!r.ok) return null;
-    const j = (await r.json()) as { snapshots?: ProductSnapshot[] };
-    return j.snapshots?.[0] ?? null;
-  } catch {
-    return null;
-  }
 }
 
 interface MainPageProps {
@@ -305,45 +293,24 @@ export function MainPage({ shopDomain, urlSyncActive = true }: MainPageProps) {
   }, [selected]);
 
   useEffect(() => {
-    let cancelled = false;
+    const ctrl = new AbortController();
     void (async () => {
       setListLoading(true);
-      try {
-        const qs = new URLSearchParams({
-          type: contentType,
-          page: String(page),
-          q: debouncedSearch,
-        });
-        const r = await fetch(`/api/admin/contents?${qs}`, {
-          credentials: 'include',
-          cache: 'no-store',
-        });
-        if (!r.ok) throw new Error('list');
-        const j = (await r.json()) as {
-          items: AdminContentListItem[];
-          has_more: boolean;
-        };
-        if (cancelled) return;
+      const r = await listContents({ type: contentType, page, q: debouncedSearch, signal: ctrl.signal });
+      if (ctrl.signal.aborted) return;
+      if (r.ok && r.data) {
+        const fetched = r.data.items;
         setItems((prev) =>
-          ensureSelectedInItems(
-            page === 1 ? j.items : [...prev, ...j.items],
-            selectedRef.current,
-            contentType,
-          ),
+          ensureSelectedInItems(page === 1 ? fetched : [...prev, ...fetched], selectedRef.current, contentType),
         );
-        setHasMore(Boolean(j.has_more));
-      } catch {
-        if (!cancelled) {
-          if (page === 1) setItems([]);
-          setHasMore(false);
-        }
-      } finally {
-        if (!cancelled) setListLoading(false);
+        setHasMore(Boolean(r.data.has_more));
+      } else {
+        if (page === 1) setItems([]);
+        setHasMore(false);
       }
+      setListLoading(false);
     })();
-    return () => {
-      cancelled = true;
-    };
+    return () => ctrl.abort();
   }, [contentType, debouncedSearch, page]);
 
   useLayoutEffect(() => {
@@ -353,94 +320,62 @@ export function MainPage({ shopDomain, urlSyncActive = true }: MainPageProps) {
   }, [debouncedProductSearch, productCollectionId]);
 
   useEffect(() => {
-    let cancelled = false;
+    const ctrl = new AbortController();
     void (async () => {
       setProductCollectionsLoading(true);
-      try {
-        const r = await fetch('/api/admin/product-collections', {
-          credentials: 'include',
-          cache: 'no-store',
-        });
-        if (!r.ok) throw new Error('collections');
-        const j = (await r.json()) as { items?: ProductCustomCollectionItem[] };
-        if (!cancelled) setProductCollections(Array.isArray(j.items) ? j.items : []);
-      } catch {
-        if (!cancelled) setProductCollections([]);
-      } finally {
-        if (!cancelled) setProductCollectionsLoading(false);
-      }
+      const r = await listProductCollections(ctrl.signal);
+      if (ctrl.signal.aborted) return;
+      setProductCollections(r.ok && Array.isArray(r.data?.items) ? r.data.items : []);
+      setProductCollectionsLoading(false);
     })();
-    return () => {
-      cancelled = true;
-    };
+    return () => ctrl.abort();
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
+    const ctrl = new AbortController();
     void (async () => {
       setProductLoading(true);
-      try {
-        const qs = new URLSearchParams({ page: String(productPage), q: debouncedProductSearch });
-        if (productCollectionId) qs.set('collection_id', productCollectionId);
-        const r = await fetch(`/api/admin/products?${qs}`, {
-          credentials: 'include',
-          cache: 'no-store',
-        });
-        if (!r.ok) throw new Error('products');
-        const j = (await r.json()) as { items: AdminContentListItem[]; has_more: boolean };
-        if (cancelled) return;
-        setProducts((prev) => (productPage === 1 ? j.items : [...prev, ...j.items]));
-        setProductHasMore(Boolean(j.has_more));
-      } catch {
-        if (!cancelled) {
-          if (productPage === 1) setProducts([]);
-          setProductHasMore(false);
-        }
-      } finally {
-        if (!cancelled) setProductLoading(false);
+      const r = await listProducts({
+        page: productPage,
+        q: debouncedProductSearch,
+        collectionId: productCollectionId,
+        signal: ctrl.signal,
+      });
+      if (ctrl.signal.aborted) return;
+      if (r.ok && r.data) {
+        const fetched = r.data.items;
+        setProducts((prev) => (productPage === 1 ? fetched : [...prev, ...fetched]));
+        setProductHasMore(Boolean(r.data.has_more));
+      } else {
+        if (productPage === 1) setProducts([]);
+        setProductHasMore(false);
       }
+      setProductLoading(false);
     })();
-    return () => {
-      cancelled = true;
-    };
+    return () => ctrl.abort();
   }, [debouncedProductSearch, productPage, productCollectionId]);
 
-  const loadDetail = useCallback(async (item: AdminContentListItem) => {
-    const qs = new URLSearchParams({ type: contentType, id: item.id });
-    if (requiresBlogId(contentType) && item.blog_id) qs.set('blog_id', item.blog_id);
-    const r = await fetch(`/api/admin/content-detail?${qs}`, {
-      credentials: 'include',
-      cache: 'no-store',
-    });
-    if (!r.ok) return null;
-    return (await r.json()) as {
-      title: string;
-      body_html: string;
-      blog_id?: string;
-      blog_handle?: string;
-      handle?: string;
-    } | null;
-  }, [contentType]);
+  const loadDetail = useCallback(
+    async (item: AdminContentListItem) => {
+      const r = await getContentDetail({ type: contentType, id: item.id, blogId: item.blog_id });
+      return r.ok ? (r.data ?? null) : null;
+    },
+    [contentType],
+  );
 
   const loadBlocks = useCallback(async (sel: Selected) => {
-    const qs = new URLSearchParams();
-    if (requiresBlogId(sel.type) && sel.blog_id) qs.set('blog_id', sel.blog_id);
-    const q = qs.toString();
-    const r = await fetch(`/api/admin/blocks/${sel.type}/${sel.id}${q ? `?${q}` : ''}`, {
-      credentials: 'include',
-      cache: 'no-store',
-    });
+    const r = await getBlocks({ type: sel.type, id: sel.id, blogId: sel.blog_id });
     const setEmpty = (staleOnHaravan?: boolean) => {
       setBlocks([]);
       setActiveBlockId(null);
       setPersistedSig(serializeBlocksSignature([]));
       if (staleOnHaravan !== undefined) setHaravanHasStaleWidget(staleOnHaravan);
     };
-    if (!r.ok) {
+    if (!r.ok || !r.data) {
       setEmpty(false);
       return;
     }
-    const j = (await r.json()) as { blocks: WidgetBlockRow[]; haravan_has_widget_markup?: boolean };
+    const j = r.data;
     let list = j.blocks ?? [];
     if (list.length > 0) {
       list = await hydrateBlocksViaAdminApi(list);
@@ -545,7 +480,7 @@ export function MainPage({ shopDomain, urlSyncActive = true }: MainPageProps) {
 
       setGlobalLoading(true);
       try {
-        const snapFull = await fetchProductSnapshotFromApi(pending.item.id);
+        const snapFull = await fetchProductSnapshot(pending.item.id);
         const snap = snapFull ?? itemToSnapshot(pending.item);
         const nb: WidgetBlockRow = {
           ...emptyBlock(0, selected.type, selected.id),
@@ -597,7 +532,7 @@ export function MainPage({ shopDomain, urlSyncActive = true }: MainPageProps) {
       setSaving(true);
       setGlobalLoading(true);
       try {
-        const payload = {
+        const payload: SaveBlocksRequest = {
           content_type: selected.type,
           content_id: selected.id,
           content_title: selected.title,
@@ -616,36 +551,20 @@ export function MainPage({ shopDomain, urlSyncActive = true }: MainPageProps) {
             product_ids: b.product_ids,
           })),
         };
-        const r = await fetch('/api/admin/blocks', {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-        if (r.ok) {
-          const j = (await r.json()) as {
-            blocks?: WidgetBlockRow[];
-            haravan_touched?: boolean;
-            haravan_touch_error?: string;
-            history_events?: number;
-            history_error?: string;
-            haravan_embed?: {
-              iframe_in_body: boolean;
-              app_origin_source: 'env' | 'request' | 'none';
-              app_origin_used: string;
-            };
-          };
+        const r = await saveContentBlocks(payload);
+        if (r.ok && r.data) {
+          const j = r.data;
           let list = j.blocks ?? [];
           list = await hydrateBlocksViaAdminApi(list);
 
           if (blocksNeedProductHydration(list) && selected) {
-            const reloaded = await reloadBlocksFromApi({
-              type: selected.type,
-              id: selected.id,
-              blog_id: selected.blog_id,
-            });
-            if (reloaded?.length) {
-              list = await hydrateBlocksViaAdminApi(reloaded);
+            const reloaded = await getBlocks(
+              { type: selected.type, id: selected.id, blogId: selected.blog_id },
+              { fresh: true },
+            );
+            const reloadedBlocks = reloaded.ok ? (reloaded.data?.blocks ?? []) : [];
+            if (reloadedBlocks.length) {
+              list = await hydrateBlocksViaAdminApi(reloadedBlocks);
             }
           }
 
@@ -817,7 +736,7 @@ export function MainPage({ shopDomain, urlSyncActive = true }: MainPageProps) {
 
       setGlobalLoading(true);
       try {
-        const snapFull = await fetchProductSnapshotFromApi(it.id);
+        const snapFull = await fetchProductSnapshot(it.id);
         const snap = snapFull ?? itemToSnapshot(it);
 
         if (blocks.length === 0) {
