@@ -24,7 +24,7 @@ import {
 } from '@/shared/lib/blockPersistSignature';
 import { buildHaravanAdminEditUrl } from '@/client/lib/haravanAdminLinks';
 import { hasHaravanWidgetMarkupInHtml } from '@/shared/lib/mergeBodyForHaravan';
-import { buildPositionOptions, countParagraphs } from '@/client/lib/positionParser';
+import { buildPositionOptions } from '@/client/lib/positionParser';
 import { blocksNeedProductHydration } from '@/shared/lib/hydrateBlockProductsCache';
 import { hydrateBlocksViaAdminApi } from '@/client/lib/hydrateBlocksClient';
 import { getBlocks, saveContentBlocks } from '@/client/services/blocksService';
@@ -259,7 +259,7 @@ export function MainPage({ shopDomain, urlSyncActive = true }: MainPageProps) {
   }, []);
 
   const positionOptions = useMemo(
-    () => buildPositionOptions(countParagraphs(selected?.body_html ?? '')),
+    () => buildPositionOptions(selected?.body_html ?? ''),
     [selected?.body_html],
   );
 

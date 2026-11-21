@@ -11,6 +11,8 @@
     "preview": "node dist-server/index.js",
     "lint": "eslint .",
     "test": "vitest run",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
     "restructure": "node scripts/restructure-src.mjs",
     "typecheck:boundaries": "tsc --noEmit -p tsconfig.client.json && tsc --noEmit -p tsconfig.server.json",
     "resubscribe-shops": "tsx src/server/scripts/resubscribeAllShops.ts"

@@ -1,0 +1,34 @@
+/* Kéo thả block trong preview — class do usePreviewBlockDrag bật/tắt. */
+
+.wg-drop-slot {
+  height: 0;
+  margin: 0;
+  border-radius: 6px;
+  transition: height 120ms ease, margin 120ms ease, background-color 120ms ease, border-color 120ms ease;
+}
+
+.wg-dragging .wg-drop-slot {
+  height: 10px;
+  margin: 6px 0;
+  border: 2px dashed #cbd5e1;
+}
+
+.wg-dragging .wg-drop-slot.is-target {
+  height: 36px;
+  border-color: #1d9e75;
+  background-color: rgb(29 158 117 / 0.08);
+}
+
+.wg-dragging {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.wg-drag-source {
+  opacity: 0.45;
+}
+
+/* Cảm ứng: chặn trình duyệt cuộn trang khi bắt đầu kéo từ tay nắm. */
+.wg-drag-handle {
+  touch-action: none;
+}

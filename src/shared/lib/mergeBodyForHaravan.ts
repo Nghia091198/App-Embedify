@@ -12,6 +12,7 @@ import { buildHaravanWidgetPlaceholderMarkup } from './haravanWidgetPlaceholder.
 import type { WidgetBlockRow, WidgetContentType, WidgetPublicRenderFlags } from '../types/widget.js';
 import { commentClose, commentOpen, EMBED_CLASS, EMBED_MARKER } from '../constants/embedContract.js';
 import { escapeRegExp } from './regex.js';
+import { paragraphEndOffsets, paragraphNumberOf, POSITION_START } from './paragraphSlots.js';
 
 /** HTML tĩnh (markup card/grid/slider) — Haravan lưu trong body. */
 export const WG_WIDGET_START = commentOpen(EMBED_MARKER.WIDGET_BLOCKS);
@@ -53,17 +54,14 @@ function stripByMarkers(html: string, start: string, end: string): string {
   return html.replace(re, '').trimEnd();
 }
 
+/** Thứ tự nhóm vị trí: đầu bài (0) → sau đoạn (1) → cuối bài / không hợp lệ (2). */
 function positionRank(position: string): number {
-  if (position === 'start') return 0;
-  if (position === 'end') return 2;
-  if (typeof position === 'string' && position.indexOf('after_p_') === 0) return 1;
-  return 2;
+  if (position === POSITION_START) return 0;
+  return paragraphNumberOf(position) != null ? 1 : 2;
 }
 
 function afterIndex(position: string): number {
-  if (typeof position !== 'string' || position.indexOf('after_p_') !== 0) return Number.MAX_SAFE_INTEGER;
-  const n = parseInt(position.replace('after_p_', ''), 10);
-  return Number.isFinite(n) ? n : Number.MAX_SAFE_INTEGER;
+  return paragraphNumberOf(position) ?? Number.MAX_SAFE_INTEGER;
 }
 
 export function sortBlocksForHaravanMerge(blocks: WidgetBlockRow[]): WidgetBlockRow[] {
@@ -197,26 +195,23 @@ export {
 } from './descriptionContentDedupe.js';
 
 function insertAtPosition(html: string, position: string, content: string): string {
-  if (position === 'start') return `${content}\n${html}`;
-  if (position === 'end' || !position) return `${html}\n${content}`;
-  if (position.indexOf('after_p_') === 0) {
-    const n = parseInt(position.replace('after_p_', ''), 10);
-    if (!Number.isFinite(n) || n < 1) return `${html}\n${content}`;
-    const re = /<\/p\s*>/gi;
-    let count = 0;
-    let m: RegExpExecArray | null;
-    let insertAt = -1;
-    while ((m = re.exec(html)) !== null) {
-      count++;
-      if (count === n) {
-        insertAt = m.index + m[0].length;
-        break;
-      }
-    }
-    if (insertAt === -1) return `${html}\n${content}`;
-    return `${html.slice(0, insertAt)}\n${content}\n${html.slice(insertAt)}`;
-  }
-  return `${html}\n${content}`;
+  if (position === POSITION_START) return `${content}\n${html}`;
+  const n = paragraphNumberOf(position);
+  const insertAt = n != null ? paragraphEndOffsets(html)[n - 1] : undefined;
+  if (insertAt === undefined) return `${html}\n${content}`;
+  return `${html.slice(0, insertAt)}\n${content}\n${html.slice(insertAt)}`;
+}
+
+/**
+ * Body của merchant đã gỡ mọi thứ app từng chèn — nền để đặt block theo `after_p_N`.
+ * Admin dùng CÙNG hàm này để đếm đoạn / dựng preview → vị trí luôn khớp shop.
+ */
+export function prepareBodyForPlacement(bodyHtml: string): string {
+  let base = dedupeHaravanIframeWidgetSections(bodyHtml ?? '');
+  base = collapseDuplicateMerchantTailAfterWidgets(base);
+  base = stripInlineStaticWgBlocks(base, true);
+  base = stripAllHaravanWidgetSections(base);
+  return collapseExactDuplicatePlainHtml(base);
 }
 
 /**
@@ -237,9 +232,9 @@ export function mergeHaravanBodyWithStaticBlocksAndWidgetFrame(
     blogId?: string;
   },
 ): string {
-  let base = dedupeHaravanIframeWidgetSections(bodyHtml ?? '');
-  base = collapseDuplicateMerchantTailAfterWidgets(base);
   if (!opts.appOrigin) {
+    let base = dedupeHaravanIframeWidgetSections(bodyHtml ?? '');
+    base = collapseDuplicateMerchantTailAfterWidgets(base);
     base = stripAllHaravanWidgetSections(base);
     base = collapseExactDuplicatePlainHtml(base);
     if (blocks.length === 0) return base;
@@ -250,9 +245,7 @@ export function mergeHaravanBodyWithStaticBlocksAndWidgetFrame(
     return ensureHaravanDescriptionPassesStripHtml(deduped, true);
   }
 
-  base = stripInlineStaticWgBlocks(base, true);
-  base = stripAllHaravanWidgetSections(base);
-  base = collapseExactDuplicatePlainHtml(base);
+  const base = prepareBodyForPlacement(bodyHtml);
   if (blocks.length === 0) return base;
 
   /**

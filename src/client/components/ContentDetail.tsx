@@ -1,10 +1,18 @@
-import { useEffect, useMemo, useRef, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, type CSSProperties } from 'react';
 import { Plus } from 'lucide-react';
 import type { WidgetBlockRow } from '@/shared/types/widget';
 import type { PositionOption } from '@/client/lib/positionParser';
-import { buildArticleBodyPreviewHtml, buildContentPreviewHtml, type PreviewStorefrontFlags } from '@/client/lib/previewContentHtml';
+import {
+  buildArticleBodyPreviewHtml,
+  buildContentPreviewHtml,
+  MoveDirection,
+  PREVIEW_ATTR,
+  type PreviewStorefrontFlags,
+} from '@/client/lib/previewContentHtml';
 import { cn } from '@/client/lib/cn';
+import { usePreviewBlockDrag } from '@/client/hooks/usePreviewBlockDrag';
 import { useSwiperPreview } from '@/client/hooks/useSwiperPreview';
+import './previewDrag.css';
 import { BlockConfigAccordion } from '@/client/components/BlockConfigAccordion';
 
 interface ContentDetailProps {
@@ -95,12 +103,45 @@ export function ContentDetail({
 
   useSwiperPreview(fullPreviewRef, fullPreviewHtml);
 
+  const moveBlockTo = useCallback(
+    (id: string, position: string) => {
+      const block = blocks.find((b) => b.id === id);
+      if (block && block.position !== position) onChangeBlock(id, { ...block, position });
+      onActiveBlock(id);
+    },
+    [blocks, onChangeBlock, onActiveBlock],
+  );
+
+  usePreviewBlockDrag(fullPreviewRef, moveBlockTo);
+
+  /** ↑/↓: sang vị trí liền trước / liền sau trong bài (đầu bài → sau đoạn 1 → … → cuối bài). */
+  const stepBlock = useCallback(
+    (id: string, direction: string) => {
+      const block = blocks.find((b) => b.id === id);
+      if (!block) return;
+      const order = positionOptions.map((o) => o.value);
+      const current = order.indexOf(block.position);
+      const from = current < 0 ? order.length - 1 : current;
+      const step = direction === MoveDirection.Up ? -1 : 1;
+      const next = order[Math.min(order.length - 1, Math.max(0, from + step))];
+      if (next) moveBlockTo(id, next);
+    },
+    [blocks, positionOptions, moveBlockTo],
+  );
+
   useEffect(() => {
     if (blocks.length === 0) return;
     const root = fullPreviewRef.current;
     if (!root) return;
     const onClick = (e: MouseEvent) => {
       const t = e.target as HTMLElement;
+
+      const moveBtn = t.closest(`[${PREVIEW_ATTR.MOVE}]`);
+      if (moveBtn && root.contains(moveBtn)) {
+        const id = moveBtn.closest(`[${PREVIEW_ATTR.BLOCK_ID}]`)?.getAttribute(PREVIEW_ATTR.BLOCK_ID);
+        if (id) stepBlock(id, moveBtn.getAttribute(PREVIEW_ATTR.MOVE) ?? '');
+        return;
+      }
 
       const vsw = t.closest('.wg-variant-swatch');
       if (vsw && root.contains(vsw)) {
@@ -136,7 +177,7 @@ export function ContentDetail({
     return () => {
       root.removeEventListener('click', onClick);
     };
-  }, [fullPreviewHtml, blocks.length, onActiveBlock]);
+  }, [fullPreviewHtml, blocks.length, onActiveBlock, stepBlock]);
 
   const previewSurfaceStyle = useMemo((): CSSProperties => {
     const primary = (previewAppearance?.primaryColor ?? '#1d9e75').trim() || '#1d9e75';

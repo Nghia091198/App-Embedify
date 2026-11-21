@@ -1,63 +1,78 @@
 import { renderBlockHtml } from '@/shared/lib/blockRenderer';
-import { stripAllHaravanWidgetSections } from '@/shared/lib/mergeBodyForHaravan';
+import { prepareBodyForPlacement, stripAllHaravanWidgetSections } from '@/shared/lib/mergeBodyForHaravan';
+import { insertPositionMarkers, paragraphNumberOf, POSITION_END, POSITION_START } from '@/shared/lib/paragraphSlots';
 import type { WidgetBlockRow, WidgetPublicRenderFlags } from '@/shared/types/widget';
 
-function positionRank(position: string): number {
-  if (position === 'start') return 0;
-  if (position === 'end') return 2;
-  if (typeof position === 'string' && position.indexOf('after_p_') === 0) return 1;
-  return 2;
+/** Attribute dùng chung với usePreviewBlockDrag. */
+export const PREVIEW_ATTR = {
+  SLOT: 'data-wg-slot',
+  BLOCK_ID: 'data-wg-block-id',
+  DRAG_HANDLE: 'data-wg-drag-handle',
+  MOVE: 'data-wg-move',
+} as const;
+
+export const MoveDirection = { Up: 'up', Down: 'down' } as const;
+
+/** Khe thả: ẩn bình thường, hiện khi đang kéo (CSS `.wg-dragging .wg-drop-slot`). */
+const slotMarker = (position: string) =>
+  `<div class="wg-drop-slot" ${PREVIEW_ATTR.SLOT}="${position}" aria-hidden="true"></div>`;
+
+/** Thứ tự trong bài: đầu bài → sau đoạn 1, 2… → cuối bài; cùng vị trí thì theo block_index. */
+function compareByPlacement(a: WidgetBlockRow, b: WidgetBlockRow): number {
+  const rank = (p: string) => (p === POSITION_START ? 0 : paragraphNumberOf(p) ?? Number.MAX_SAFE_INTEGER);
+  return rank(a.position) - rank(b.position) || (a.block_index ?? 0) - (b.block_index ?? 0);
 }
 
-function afterIndex(position: string): number {
-  if (typeof position !== 'string' || position.indexOf('after_p_') !== 0) return Number.MAX_SAFE_INTEGER;
-  const n = parseInt(position.replace('after_p_', ''), 10);
-  return Number.isFinite(n) ? n : Number.MAX_SAFE_INTEGER;
-}
-
-/** Giống storefront: inject từ cuối lên để `after_p_N` không lệch. */
-export function sortBlocksForStableInjection(blocks: WidgetBlockRow[]): WidgetBlockRow[] {
-  return blocks
-    .slice()
-    .sort((a, b) => {
-      const ra = positionRank(a.position);
-      const rb = positionRank(b.position);
-      if (ra !== rb) return ra - rb;
-      if (ra === 1) {
-        const da = afterIndex(a.position);
-        const db = afterIndex(b.position);
-        if (da !== db) return da - db;
-      }
-      return (a.block_index ?? 0) - (b.block_index ?? 0);
-    })
-    .reverse();
-}
-
-function injectableParagraphs(container: HTMLElement): Element[] {
-  const direct = Array.from(container.querySelectorAll(':scope > p'));
-  if (direct.length > 0) return direct;
-  return Array.from(container.querySelectorAll('p'));
-}
-
-function injectBlockByPosition(container: HTMLElement, el: HTMLElement, position: string): void {
-  if (position === 'start') {
-    if (container.firstChild) container.insertBefore(el, container.firstChild);
-    else container.appendChild(el);
-    return;
+/** Đặt block ngay sau khe của vị trí nó (block thứ 2 cùng vị trí xếp dưới block thứ 1). Khe không tồn tại → cuối bài. */
+function placeBlocksAtSlots(host: HTMLElement, items: Array<{ block: WidgetBlockRow; el: HTMLElement }>): void {
+  const lastPlaced = new Map<string, Element>();
+  for (const { block, el } of items) {
+    const anchor =
+      lastPlaced.get(block.position) ??
+      host.querySelector(`[${PREVIEW_ATTR.SLOT}="${block.position}"]`) ??
+      host.querySelector(`[${PREVIEW_ATTR.SLOT}="${POSITION_END}"]`);
+    if (anchor) anchor.after(el);
+    else host.appendChild(el);
+    lastPlaced.set(block.position, el);
   }
-  if (position === 'end') {
-    container.appendChild(el);
-    return;
-  }
-  if (typeof position === 'string' && position.indexOf('after_p_') === 0) {
-    const n = parseInt(position.replace('after_p_', ''), 10);
-    const paragraphs = injectableParagraphs(container);
-    const target = Number.isFinite(n) ? paragraphs[n - 1] : null;
-    if (target) target.after(el);
-    else container.appendChild(el);
-    return;
-  }
-  container.appendChild(el);
+}
+
+function iconButton(label: string, text: string, attr: string, value: string): HTMLButtonElement {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className =
+    'inline-flex size-7 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-800';
+  btn.setAttribute(attr, value);
+  btn.setAttribute('aria-label', label);
+  btn.title = label;
+  btn.textContent = text;
+  return btn;
+}
+
+/** Thanh tiêu đề block trong preview: tay nắm kéo + tên + nút lên/xuống. */
+function blockChrome(ordinal: number): HTMLElement {
+  const chrome = document.createElement('div');
+  chrome.className =
+    'wg-admin-block-chrome flex min-h-9 items-center gap-2 border-b border-slate-100 bg-white px-2 py-1.5';
+
+  const handle = document.createElement('span');
+  handle.className = 'wg-drag-handle cursor-grab select-none px-1 text-base leading-none text-slate-400 hover:text-slate-700';
+  handle.setAttribute(PREVIEW_ATTR.DRAG_HANDLE, '');
+  handle.setAttribute('aria-label', 'Kéo để đổi vị trí');
+  handle.title = 'Kéo để đổi vị trí';
+  handle.textContent = '⠿';
+
+  const title = document.createElement('span');
+  title.className = 'flex-1 text-sm font-semibold text-slate-800';
+  title.textContent = `Block sản phẩm ${ordinal}`;
+
+  chrome.append(
+    handle,
+    title,
+    iconButton('Đưa lên 1 vị trí', '↑', PREVIEW_ATTR.MOVE, MoveDirection.Up),
+    iconButton('Đưa xuống 1 vị trí', '↓', PREVIEW_ATTR.MOVE, MoveDirection.Down),
+  );
+  return chrome;
 }
 
 export type PreviewStorefrontFlags = WidgetPublicRenderFlags;
@@ -100,11 +115,13 @@ export function buildContentPreviewHtml(
   opts?: BuildContentPreviewOptions,
 ): string {
   if (typeof document === 'undefined') return stripAllHaravanWidgetSections(bodyHtml || '');
-  /** Bỏ iframe/script/markers đã push lên Haravan — tránh iframe lồng + block inject trùng trong admin. */
-  const baseArticle = stripAllHaravanWidgetSections(bodyHtml ?? '').trim();
+  /** Cùng nền với server (prepareBodyForPlacement) → khe `after_p_N` nằm đúng chỗ block sẽ hiện trên shop. */
+  const baseArticle = prepareBodyForPlacement(bodyHtml ?? '').trim();
   const host = document.createElement('div');
   host.className = 'wg-preview-root text-sm text-slate-800';
-  host.innerHTML = baseArticle ? baseArticle : '<p class="text-slate-400">(Trống)</p>';
+  host.innerHTML = baseArticle
+    ? insertPositionMarkers(baseArticle, slotMarker)
+    : `${slotMarker(POSITION_START)}<p class="text-slate-400">(Trống)</p>${slotMarker(POSITION_END)}`;
   rewriteStorefrontLinksForPreview(host, flags.product_link_base);
 
   if (blocks.length === 0) {
@@ -113,52 +130,46 @@ export function buildContentPreviewHtml(
 
   const activeId = opts?.activeBlockId ?? null;
   const ordinals = opts?.blockOrdinals ?? {};
-  const sorted = sortBlocksForStableInjection(blocks);
-  for (const b of sorted) {
-    const html = renderBlockHtml({
-      block_title: b.title,
-      position: b.position,
-      display_type: b.display_type,
-      grid_desktop_cols: b.grid_desktop_cols,
-      grid_mobile_cols: b.grid_mobile_cols,
-      grid_gap_px: b.grid_gap_px,
-      slider_desktop_count: b.slider_desktop_count,
-      slider_mobile_count: b.slider_mobile_count,
-      products: b.products_cache,
-      enable_add_to_cart: flags.enable_add_to_cart,
-      enable_quick_view: flags.enable_quick_view,
-      show_price: flags.show_price,
-      show_variants: flags.show_variants,
-      show_quantity: flags.show_quantity,
-      show_product_thumbs: flags.show_product_thumbs,
-      product_thumb_count: flags.product_thumb_count,
-      enable_contact: flags.enable_contact,
-      contact_label: flags.contact_label,
-      contact_url: flags.contact_url,
-      product_link_base: flags.product_link_base,
+  const items = blocks
+    .slice()
+    .sort(compareByPlacement)
+    .map((b) => {
+      const html = renderBlockHtml({
+        block_title: b.title,
+        position: b.position,
+        display_type: b.display_type,
+        grid_desktop_cols: b.grid_desktop_cols,
+        grid_mobile_cols: b.grid_mobile_cols,
+        grid_gap_px: b.grid_gap_px,
+        slider_desktop_count: b.slider_desktop_count,
+        slider_mobile_count: b.slider_mobile_count,
+        products: b.products_cache,
+        enable_add_to_cart: flags.enable_add_to_cart,
+        enable_quick_view: flags.enable_quick_view,
+        show_price: flags.show_price,
+        show_variants: flags.show_variants,
+        show_quantity: flags.show_quantity,
+        show_product_thumbs: flags.show_product_thumbs,
+        product_thumb_count: flags.product_thumb_count,
+        enable_contact: flags.enable_contact,
+        contact_label: flags.contact_label,
+        contact_url: flags.contact_url,
+        product_link_base: flags.product_link_base,
+      });
+      const wrapper = document.createElement('div');
+      wrapper.className =
+        'wg-admin-preview-slot overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm';
+      if (activeId != null && b.id === activeId) {
+        wrapper.classList.add('ring-1', 'ring-[#1d9e75]/25');
+      }
+      wrapper.setAttribute(PREVIEW_ATTR.BLOCK_ID, b.id);
+      const body = document.createElement('div');
+      body.className = 'wg-admin-preview-slot-body min-h-0 px-2 py-2';
+      body.innerHTML = html;
+      wrapper.append(blockChrome(ordinals[b.id] ?? 1), body);
+      return { block: b, el: wrapper };
     });
-    const wrapper = document.createElement('div');
-    wrapper.className =
-      'wg-admin-preview-slot overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm';
-    if (activeId != null && b.id === activeId) {
-      wrapper.classList.add('ring-1', 'ring-[#1d9e75]/25');
-    }
-    wrapper.dataset.wgBlockId = b.id;
-    const stt = ordinals[b.id] ?? 1;
-    const chrome = document.createElement('div');
-    chrome.className =
-      'wg-admin-block-chrome flex min-h-9 items-center gap-2 border-b border-slate-100 bg-white px-2 py-1.5';
-    const title = document.createElement('span');
-    title.className = 'text-sm font-semibold text-slate-800';
-    title.textContent = `Block sản phẩm ${stt}`;
-    chrome.appendChild(title);
-    const body = document.createElement('div');
-    body.className = 'wg-admin-preview-slot-body min-h-0 px-2 py-2';
-    body.innerHTML = html;
-    wrapper.appendChild(chrome);
-    wrapper.appendChild(body);
-    injectBlockByPosition(host, wrapper, b.position);
-  }
+  placeBlocksAtSlots(host, items);
   return host.outerHTML;
 }
 
