@@ -33,6 +33,11 @@ export default tseslint.config(
               message: 'Code chạy trên trình duyệt không được import từ src/server — đưa phần dùng chung sang src/shared.',
             },
             { group: ['node:*'], message: 'Không dùng module Node trong code trình duyệt.' },
+            {
+              group: ['zod', 'zod/*', '@/shared/schemas/*', '**/shared/schemas/**'],
+              allowTypeImports: true,
+              message: 'Client không chạy zod (+~90KB bundle) — chỉ `import type` từ shared/schemas; kiểm tra dữ liệu ở server.',
+            },
           ],
         },
       ],
@@ -66,6 +71,28 @@ export default tseslint.config(
               message: 'src/shared chỉ được import từ src/shared.',
             },
             { group: ['node:*'], message: 'src/shared phải chạy được cả trên trình duyệt — không dùng module Node.' },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    files: ['src/shared/constants/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@/client/*', '@/server/*', '@/storefront/*', '**/client/**', '**/server/**', '**/storefront/**'],
+              message: 'src/shared chỉ được import từ src/shared.',
+            },
+            { group: ['node:*'], message: 'src/shared phải chạy được cả trên trình duyệt — không dùng module Node.' },
+            {
+              group: ['zod', 'zod/*', '../schemas/*', '@/shared/schemas/*'],
+              allowTypeImports: true,
+              message: 'Hằng số được client import — không kéo zod vào; schema import hằng số, không ngược lại.',
+            },
           ],
         },
       ],

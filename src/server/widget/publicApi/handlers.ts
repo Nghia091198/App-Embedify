@@ -1,39 +1,18 @@
-import type { NextFunction, Request, Response } from 'express';
-import { ApiErrorCode } from '../../../shared/constants/apiErrors.js';
-import { isMissingBlogId, parseContentType, requiresBlogId } from '../../../shared/constants/contentType.js';
+import { isMissingBlogId, requiresBlogId } from '../../../shared/constants/contentType.js';
 import { renderBlockHtml } from '../../../shared/lib/blockRenderer.js';
 import { resolveWidgetFontFamily } from '../../../shared/lib/widgetFont.js';
+import type { PublicBlocksQuery } from '../../../shared/schemas/publicApi.js';
 import type { WidgetBlockRow, WidgetConfigParsed, WidgetPublicRenderFlags } from '../../../shared/types/widget.js';
 import { listBlocksForContent } from '../../db/widgetBlocks.js';
 import { getWidgetConfigParsed } from '../../db/widgetConfig.js';
-import { sendError } from '../../lib/http/sendError.js';
 import { logger } from '../../lib/logger.js';
-import { noStore } from '../http.js';
 import { productLinkBaseForOrg, publicFlags } from '../renderFlags.js';
 
 /**
- * Endpoint PUBLIC cho iframe widget-frame.html trên storefront (không có session).
+ * Dữ liệu cho endpoint PUBLIC GET /api/widget/blocks (iframe widget-frame.html, snippet trên storefront).
  * Shape response là hợp đồng với các shop đang chạy — chỉ THÊM field, không đổi/xoá.
+ * Không phụ thuộc framework: route (routes.ts) lo request/response.
  */
-
-export function corsWidgetPublic(req: Request, res: Response, next: NextFunction): void {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-  if (req.method === 'OPTIONS') {
-    res.status(204).end();
-    return;
-  }
-  next();
-}
-
-/** Preflight cho proxy thêm giỏ hàng (iframe domain app → server app → storefront /cart/add.js). */
-export function cartAddPreflight(_req: Request, res: Response): void {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-  res.setHeader('Access-Control-Max-Age', '86400');
-  res.status(204).end();
-}
 
 function toPublicBlock(row: WidgetBlockRow, flags: WidgetPublicRenderFlags) {
   return {
@@ -87,52 +66,32 @@ function toPublicConfig(cfg: WidgetConfigParsed) {
   };
 }
 
-/** `bi` = chỉ lấy 1 block (mỗi placeholder trên shop là 1 iframe riêng). */
-function parseBlockIndex(raw: unknown): number | null {
-  const s = raw != null ? String(raw).trim() : '';
-  return /^\d+$/.test(s) ? parseInt(s, 10) : null;
-}
+export type PublicBlocksResult =
+  | { kind: 'ok'; body: Record<string, unknown> }
+  | { kind: 'blog_id_required' };
 
-export async function getPublicBlocks(req: Request, res: Response): Promise<void> {
-  const contentType = parseContentType(String(req.query.content_type ?? ''));
-  const contentId = String(req.query.content_id ?? '').trim();
-  const orgId = String(req.query.org_id ?? '').trim();
-  const blogQuery = req.query.blog_id ?? req.query.bid;
-  const blogId = blogQuery != null && String(blogQuery).trim() ? String(blogQuery).trim() : undefined;
-  if (!contentType || !contentId || !orgId) {
-    sendError(res, ApiErrorCode.MissingParams);
-    return;
-  }
-  try {
-    logger.debug('serve blocks', { org_id: orgId, content_type: contentType, content_id: contentId });
+const EMPTY_BODY = { has_slider: false, blocks: [], config: {} };
 
-    let rows = await listBlocksForContent(orgId, contentType, contentId);
+export async function loadPublicBlocks(query: PublicBlocksQuery): Promise<PublicBlocksResult> {
+  const { content_type: type, content_id: id, org_id: orgId } = query;
+  logger.debug('serve blocks', { org_id: orgId, content_type: type, content_id: id });
 
-    const resolvedBlogId =
-      blogId ?? (requiresBlogId(contentType) ? rows.find((r) => r.blog_id)?.blog_id?.trim() : undefined);
-    if (isMissingBlogId({ type: contentType, id: contentId, blogId: resolvedBlogId })) {
-      sendError(res, ApiErrorCode.BlogIdRequired);
-      return;
-    }
+  let rows = await listBlocksForContent(orgId, type, id);
 
-    const blockIndex = parseBlockIndex(req.query.bi);
-    if (blockIndex != null) rows = rows.filter((r) => r.block_index === blockIndex);
+  const blogId = query.blogId ?? (requiresBlogId(type) ? rows.find((r) => r.blog_id)?.blog_id?.trim() : undefined);
+  if (isMissingBlogId({ type, id, blogId })) return { kind: 'blog_id_required' };
 
-    noStore(res);
-    if (rows.length === 0) {
-      res.json({ has_slider: false, blocks: [], config: {} });
-      return;
-    }
+  if (query.blockIndex != null) rows = rows.filter((r) => r.block_index === query.blockIndex);
+  if (rows.length === 0) return { kind: 'ok', body: EMPTY_BODY };
 
-    const cfg = await getWidgetConfigParsed(orgId);
-    const flags = publicFlags(cfg, await productLinkBaseForOrg(orgId));
-    res.json({
+  const cfg = await getWidgetConfigParsed(orgId);
+  const flags = publicFlags(cfg, await productLinkBaseForOrg(orgId));
+  return {
+    kind: 'ok',
+    body: {
       has_slider: rows.some((r) => r.display_type === 'slider'),
       blocks: rows.map((r) => toPublicBlock(r, flags)),
       config: toPublicConfig(cfg),
-    });
-  } catch (err) {
-    logger.error('getPublicBlocks failed', { org_id: orgId, content_type: contentType, content_id: contentId, err });
-    sendError(res, ApiErrorCode.ServiceUnavailable);
-  }
+    },
+  };
 }

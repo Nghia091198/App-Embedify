@@ -2,9 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  extractThemeDeclarationFromHtml,
   isSupportedThemeContract,
-  parseThemeDeclaration,
   parseThemeRenderMode,
   SUPPORTED_THEME_CONTRACTS,
   THEME_BATCH_LIMIT_MAX,
@@ -12,6 +10,7 @@ import {
   THEME_DECLARATION_ELEMENT_ID,
   ThemeRenderMode,
 } from '@/shared/constants/themeContract';
+import { extractThemeDeclarationFromHtml, parseThemeDeclaration } from '@/shared/schemas/theme';
 import { buildConfigUpdate } from '@/server/widget/config/configUpdate';
 
 const snippet = fs.readFileSync(path.resolve(__dirname, '../../../public/widget-snippet.js'), 'utf8');

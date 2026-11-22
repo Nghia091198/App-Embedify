@@ -1,6 +1,5 @@
 import express from 'express';
 import { ApiRoute } from '../../shared/constants/apiRoutes.js';
-import { storefrontCartAddProxy } from '../api/storefrontProxy.js';
 import { loadHaravanSession } from '../haravan/auth/session.js';
 import { adminCleanupOrphanBlocks, adminGetBlocks, adminPostBlocks } from './blocks/handlers.js';
 import { adminGetConfig, adminPostConfig } from './config/handlers.js';
@@ -15,20 +14,13 @@ import { asyncMw } from './http.js';
 import { adminListProductCollections, adminListProducts, adminProductSnapshots } from './products/handlers.js';
 import { adminSnippetInstall } from './snippet/handlers.js';
 import { adminThemeStatus } from './theme/handlers.js';
-import { cartAddPreflight, corsWidgetPublic, getPublicBlocks } from './publicApi/handlers.js';
 
 const ADMIN_JSON_LIMIT = '4mb';
-const CART_ADD_JSON_LIMIT = '64kb';
 
 /** Bảng route của tính năng widget. Handler nằm theo nghiệp vụ trong blocks/, config/, contents/, products/… */
 export function registerWidgetRoutes(app: express.Express): void {
   const json = express.json({ limit: ADMIN_JSON_LIMIT });
   const session = loadHaravanSession;
-
-  // Public — iframe / snippet trên storefront gọi, không có session.
-  app.get(ApiRoute.WidgetBlocks, corsWidgetPublic, asyncMw(getPublicBlocks));
-  app.options(ApiRoute.StorefrontCartAdd, cartAddPreflight);
-  app.post(ApiRoute.StorefrontCartAdd, express.json({ limit: CART_ADD_JSON_LIMIT }), asyncMw(storefrontCartAddProxy));
 
   // Block
   app.get(ApiRoute.AdminBlocksOfContent, session, asyncMw(adminGetBlocks));

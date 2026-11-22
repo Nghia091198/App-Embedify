@@ -1,11 +1,10 @@
 import { z } from 'zod';
-
-/** Giới hạn trên của batchLimit — khớp giới hạn kết quả /search của Haravan mà theme đang dùng. */
-export const THEME_BATCH_LIMIT_MAX = 50;
+import { THEME_BATCH_LIMIT_MAX, THEME_DECLARATION_ELEMENT_ID } from '../constants/themeContract.js';
 
 /**
  * Khai báo theme tự đặt trong layout (`<script type="application/json" id="embedify-theme">`).
  * Trường bắt buộc sai → cả khai báo không hợp lệ. Trường tuỳ chọn sai → dùng mặc định, không loại khai báo.
+ * Chỉ server (và test) import file này — client không cần zod.
  */
 export const themeDeclarationSchema = z.object({
   /** Họ theme, vd. `fox`. */
@@ -31,3 +30,27 @@ export const themeDeclarationSchema = z.object({
     .nullable()
     .catch(null),
 });
+
+type ThemeDeclaration = z.output<typeof themeDeclarationSchema>;
+
+/** Khai báo hợp lệ hoặc null. Không throw — dữ liệu đến từ theme của shop. */
+export function parseThemeDeclaration(raw: unknown): ThemeDeclaration | null {
+  const parsed = themeDeclarationSchema.safeParse(raw);
+  return parsed.success ? parsed.data : null;
+}
+
+const DECLARATION_SCRIPT_RE = new RegExp(
+  `<script\\b[^>]*\\bid=["']${THEME_DECLARATION_ELEMENT_ID}["'][^>]*>([\\s\\S]*?)<\\/script>`,
+  'i',
+);
+
+/** Đọc khai báo từ HTML trang storefront (server dùng khi admin mở Thiết lập). */
+export function extractThemeDeclarationFromHtml(html: string): ThemeDeclaration | null {
+  const match = DECLARATION_SCRIPT_RE.exec(html ?? '');
+  if (!match) return null;
+  try {
+    return parseThemeDeclaration(JSON.parse(match[1].trim()));
+  } catch {
+    return null;
+  }
+}

@@ -3,15 +3,16 @@ import { HTTPException } from 'hono/http-exception';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { API_ERROR_STATUS, ApiErrorCode } from '../../shared/constants/apiErrors.js';
 import { logger } from '../lib/logger.js';
+import { getRequestContext } from '../lib/requestContext.js';
 import type { AppEnv } from './env.js';
 
 /**
  * Body lỗi chuẩn `{ error, request_id, ...extra }` — status gắn sẵn theo mã.
- * `request_id` để merchant / hỗ trợ đối chiếu đúng dòng log khi có sự cố.
+ * `request_id` (từ request context — cùng nguồn với logger) để merchant / hỗ trợ đối chiếu đúng dòng log.
  */
-export function jsonError(c: Context<AppEnv>, code: ApiErrorCode, extra?: Record<string, unknown>) {
+export function jsonError(c: Context, code: ApiErrorCode, extra?: Record<string, unknown>) {
   return c.json(
-    { error: code, request_id: c.get('requestId') ?? null, ...extra },
+    { error: code, request_id: getRequestContext()?.requestId ?? null, ...extra },
     API_ERROR_STATUS[code] as ContentfulStatusCode,
   );
 }

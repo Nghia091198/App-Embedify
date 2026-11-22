@@ -18,6 +18,8 @@ import {
   unsubscribeWebhook,
 } from './webhook/subscribeApi.js';
 import { registerWidgetRoutes } from '../widget/registerRoutes.js';
+import { buildHonoApp, HONO_ROUTES } from '../hono/app.js';
+import { honoBridge } from '../hono/expressBridge.js';
 
 function asyncHandler(
   fn: (req: HaravanRequest, res: Response) => void | Promise<void>,
@@ -35,6 +37,9 @@ export function createHaravanApp(): express.Express {
   app.disable('x-powered-by');
   app.use(cookieParser());
   app.use(requestLogger);
+
+  const toHono = honoBridge(buildHonoApp());
+  for (const path of HONO_ROUTES) app.all(path, toHono);
 
   registerAuthRoutes(app);
 

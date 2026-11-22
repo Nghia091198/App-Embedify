@@ -1,8 +1,6 @@
 import type { Response } from 'express';
-import {
-  extractThemeDeclarationFromHtml,
-  isSupportedThemeContract,
-} from '../../../shared/constants/themeContract.js';
+import { isSupportedThemeContract } from '../../../shared/constants/themeContract.js';
+import { extractThemeDeclarationFromHtml } from '../../../shared/schemas/theme.js';
 import type { ThemeStatusResponse } from '../../../shared/types/theme.js';
 import type { HaravanRequest } from '../../haravan/types/index.js';
 import { httpRequest } from '../../lib/http/httpClient.js';
