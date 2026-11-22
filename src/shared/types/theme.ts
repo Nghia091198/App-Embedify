@@ -1,18 +1,8 @@
-/** Khai báo theme tự đặt trong layout (`<script type="application/json" id="embedify-theme">`). */
-export interface ThemeDeclaration {
-  /** Họ theme, vd. `fox`. */
-  family: string;
-  /** Phiên bản theme — đổi khi thẻ sản phẩm đổi giao diện. */
-  version: string;
-  /** Phiên bản hợp đồng với Embedify. */
-  contract: number;
-  /** Tên template phụ render thẻ sản phẩm hàng loạt: `/search?...&view=<cardView>`. */
-  cardView: string;
-  /** Số sản phẩm tối đa mỗi request. */
-  batchLimit: number;
-  /** Đường dẫn object giỏ hàng trên `window` (vd. `FOX.cartAction`), có `addToCart({ variantId, quantity })`. */
-  cartApi: string | null;
-}
+import type { z } from 'zod';
+import type { themeDeclarationSchema } from '../schemas/theme.js';
+
+/** Khai báo theme đã kiểm tra — suy ra từ themeDeclarationSchema (shared/schemas/theme.ts). */
+export type ThemeDeclaration = z.infer<typeof themeDeclarationSchema>;
 
 /** GET /api/admin/theme-status */
 export interface ThemeStatusResponse {
