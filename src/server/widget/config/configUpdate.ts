@@ -1,4 +1,5 @@
 import { clampProductThumbCount } from '../../db/widgetConfig.js';
+import { ThemeRenderMode } from '../../../shared/constants/themeContract.js';
 import { sanitizeThemeColorCss } from './themeColor.js';
 
 /**
@@ -60,6 +61,9 @@ export function buildConfigUpdate(body: Record<string, unknown>): Array<[string,
   const thumbCount = body.product_thumb_count;
   if (typeof thumbCount === 'number' || typeof thumbCount === 'string') {
     entries.push(['product_thumb_count', String(clampProductThumbCount(thumbCount))]);
+  }
+  if (body.theme_render_mode === ThemeRenderMode.Embedify || body.theme_render_mode === ThemeRenderMode.Theme) {
+    entries.push(['theme_render_mode', body.theme_render_mode]);
   }
 
   return entries;

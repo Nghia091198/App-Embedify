@@ -1,5 +1,6 @@
 import { getSupabaseAdmin } from './client.js';
 import { getShopOverride } from '../widget/config/shopOverrides.js';
+import { parseThemeRenderMode, ThemeRenderMode } from '../../shared/constants/themeContract.js';
 import { WIDGET_DEFAULTS } from '../../shared/lib/widgetDefaults.js';
 import type { WidgetConfigParsed } from '../../shared/types/widget.js';
 
@@ -38,6 +39,7 @@ const CONFIG_DEFAULTS: WidgetConfigParsed = {
   font_import_url: '',
   font_family: '',
   theme_cart_count_selector: '',
+  theme_render_mode: ThemeRenderMode.Embedify,
 };
 
 /** Parse raw JSONB object từ DB thành WidgetConfigParsed */
@@ -80,6 +82,7 @@ export function parseWidgetConfig(raw: Record<string, unknown>): WidgetConfigPar
     font_import_url: g('font_import_url', '') as string,
     font_family: g('font_family', '') as string,
     theme_cart_count_selector: (g('theme_cart_count_selector', '') as string).trim(),
+    theme_render_mode: parseThemeRenderMode(g('theme_render_mode', ThemeRenderMode.Embedify)),
   };
 }
 

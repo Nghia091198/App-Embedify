@@ -1,4 +1,5 @@
 import type { ContentType } from '../constants/contentType.js';
+import type { ThemeRenderMode } from '../constants/themeContract.js';
 
 /** Alias giữ tương thích — dùng `ContentType` (shared/constants/contentType) cho code mới. */
 export type WidgetContentType = ContentType;
@@ -156,7 +157,8 @@ export type WidgetConfigKey =
   | 'custom_css'
   | 'font_import_url'
   | 'font_family'
-  | 'theme_cart_count_selector';
+  | 'theme_cart_count_selector'
+  | 'theme_render_mode';
 
 export interface WidgetConfigParsed {
   show_hidden_products: boolean;
@@ -193,6 +195,8 @@ export interface WidgetConfigParsed {
    * Rỗng = snippet không đoán selector mặc định.
    */
   theme_cart_count_selector: string;
+  /** `theme` chỉ có tác dụng khi storefront có khai báo theme hợp lệ; ngược lại snippet vẫn dùng iframe. */
+  theme_render_mode: ThemeRenderMode;
 }
 
 /** Cờ render block (admin preview + HTML tĩnh Haravan; iframe lấy config live từ API). */

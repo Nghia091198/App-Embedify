@@ -14,6 +14,7 @@ import { adminGetBlockHistory } from './history/handlers.js';
 import { asyncMw } from './http.js';
 import { adminListProductCollections, adminListProducts, adminProductSnapshots } from './products/handlers.js';
 import { adminSnippetInstall } from './snippet/handlers.js';
+import { adminThemeStatus } from './theme/handlers.js';
 import { cartAddPreflight, corsWidgetPublic, getPublicBlocks } from './publicApi/handlers.js';
 
 const ADMIN_JSON_LIMIT = '4mb';
@@ -52,4 +53,7 @@ export function registerWidgetRoutes(app: express.Express): void {
 
   // Snippet storefront
   app.post(ApiRoute.AdminSnippetInstall, json, session, asyncMw(adminSnippetInstall));
+
+  // Theme hệ sinh thái
+  app.get(ApiRoute.AdminThemeStatus, session, asyncMw(adminThemeStatus));
 }

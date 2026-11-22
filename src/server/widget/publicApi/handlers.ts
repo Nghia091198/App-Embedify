@@ -37,6 +37,12 @@ export function cartAddPreflight(_req: Request, res: Response): void {
 
 function toPublicBlock(row: WidgetBlockRow, flags: WidgetPublicRenderFlags) {
   return {
+    block_index: row.block_index,
+    title: row.title,
+    product_ids: row.product_ids,
+    grid_desktop_cols: row.grid_desktop_cols,
+    grid_mobile_cols: row.grid_mobile_cols,
+    grid_gap_px: row.grid_gap_px,
     position: row.position,
     display_type: row.display_type,
     slider_desktop_count: row.slider_desktop_count,
@@ -72,6 +78,7 @@ function toPublicConfig(cfg: WidgetConfigParsed) {
     font_import_url: cfg.font_import_url,
     font_family: resolveWidgetFontFamily(cfg.font_import_url, cfg.font_family),
     theme_cart_count_selector: cfg.theme_cart_count_selector,
+    theme_render_mode: cfg.theme_render_mode,
     enable_contact: cfg.enable_contact,
     contact_label: cfg.contact_label,
     contact_url: cfg.contact_url,

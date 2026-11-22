@@ -115,7 +115,7 @@
         document.head.appendChild(st);
     })();
 
-    var WG_VERSION = 'v38-fix-dup-height';
+    var WG_VERSION = 'v39-theme-sync';
     try { console.warn('[wg] snippet loaded', WG_VERSION); } catch (e) {}
 
     function wgIsHaravanAdminContext() {
@@ -782,9 +782,176 @@
         }
     }
 
+    var WG_THEME_STYLE_ID = 'wg-theme-block-style';
+    var wgThemeBlocksRequests = Object.create(null);
+    var wgThemeCardCache = Object.create(null);
+
+    function wgEnsureThemeBlockStyle() {
+        if (document.getElementById(WG_THEME_STYLE_ID)) return;
+        var st = document.createElement('style');
+        st.id = WG_THEME_STYLE_ID;
+        st.textContent = [
+            '.emb-theme-block{margin:24px 0;}',
+            '.emb-theme-block__title{margin:0 0 16px;}',
+            '.emb-theme-block__list{display:grid;gap:var(--emb-gap,16px);grid-template-columns:repeat(var(--emb-cols-m,2),minmax(0,1fr));}',
+            '.emb-theme-block__list--slider{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:calc((100% - (var(--emb-cols-m,1.5) - 1) * var(--emb-gap,16px)) / var(--emb-cols-m,1.5));overflow-x:auto;scroll-snap-type:x mandatory;}',
+            '@media(min-width:768px){.emb-theme-block__list{grid-template-columns:repeat(var(--emb-cols-d,4),minmax(0,1fr));}',
+            '.emb-theme-block__list--slider{grid-template-columns:none;grid-auto-columns:calc((100% - (var(--emb-cols-d,4) - 1) * var(--emb-gap,16px)) / var(--emb-cols-d,4));}}',
+            '.emb-theme-block__cell{min-width:0;scroll-snap-align:start;}',
+        ].join('');
+        document.head.appendChild(st);
+    }
+
+    /** Toàn bộ block của 1 nội dung (cùng endpoint iframe dùng) — gộp request trùng trong trang. */
+    function wgFetchPublicBlocks(cfg) {
+        var bid = cfg.bid || (cfg.ct === 'article' ? wgTryResolveBlogIdFromStorefront() : '');
+        var key = [cfg.app, cfg.org, cfg.ct, cfg.cid, bid].join('|');
+        if (!wgThemeBlocksRequests[key]) {
+            var params = new URLSearchParams({ content_type: cfg.ct, content_id: cfg.cid, org_id: cfg.org });
+            if (bid) params.set('blog_id', bid);
+            wgThemeBlocksRequests[key] = fetch(cfg.app + '/api/widget/blocks?' + params.toString(), { credentials: 'omit' })
+                .then(function(r) { return r.ok ? r.json() : null; })
+                .catch(function() { return null; });
+        }
+        return wgThemeBlocksRequests[key];
+    }
+
+    /** Thẻ sản phẩm do theme render: 1 request / tối đa batchLimit sản phẩm, cache theo id trong trang. */
+    function wgFetchThemeCards(decl, ids) {
+        var missing = ids.filter(function(id) { return !(id in wgThemeCardCache); });
+        var batches = [];
+        for (var i = 0; i < missing.length; i += decl.batchLimit) batches.push(missing.slice(i, i + decl.batchLimit));
+        return Promise.all(batches.map(function(batch) {
+            var query = 'filter=(((id:product in ' + batch.join(',') + ')))';
+            var url = '/search?q=' + encodeURIComponent(query) + '&view=' + encodeURIComponent(decl.cardView);
+            return fetch(url, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+                .then(function(r) { return r.ok ? r.text() : ''; })
+                .catch(function() { return ''; })
+                .then(function(html) {
+                    var doc = new DOMParser().parseFromString(html || '', 'text/html');
+                    var nodes = doc.querySelectorAll('[' + WG_THEME_CARD_ATTR + ']');
+                    for (var n = 0; n < nodes.length; n++) {
+                        var pid = String(nodes[n].getAttribute(WG_THEME_CARD_ATTR) || '');
+                        if (pid) wgThemeCardCache[pid] = nodes[n];
+                    }
+                    batch.forEach(function(id) { if (!(id in wgThemeCardCache)) wgThemeCardCache[id] = null; });
+                });
+        }));
+    }
+
+    function wgBuildThemeBlock(block, cards) {
+        wgEnsureThemeBlockStyle();
+        var slider = block.display_type === 'slider';
+        var wrap = document.createElement('div');
+        wrap.className = 'emb-theme-block';
+        wrap.setAttribute('data-emb-block', String(block.block_index));
+        if (block.title) {
+            var heading = document.createElement('h2');
+            heading.className = 'emb-theme-block__title';
+            heading.textContent = block.title;
+            wrap.appendChild(heading);
+        }
+        var list = document.createElement('div');
+        list.className = 'emb-theme-block__list' + (slider ? ' emb-theme-block__list--slider' : '');
+        list.style.setProperty('--emb-cols-d', String(Number(slider ? block.slider_desktop_count : block.grid_desktop_cols) || 4));
+        list.style.setProperty('--emb-cols-m', String(Number(slider ? block.slider_mobile_count : block.grid_mobile_cols) || 2));
+        list.style.setProperty('--emb-gap', (Number(block.grid_gap_px) || 16) + 'px');
+        cards.forEach(function(card) {
+            var cell = document.createElement('div');
+            cell.className = 'emb-theme-block__cell';
+            cell.appendChild(document.importNode(card, true));
+            list.appendChild(cell);
+        });
+        wrap.appendChild(list);
+        return wrap;
+    }
+
+    /** Không render được theo theme → trả placeholder về cho luồng iframe ở lượt quét kế tiếp. */
+    function wgThemeFallbackToIframe(ph) {
+        ph.removeAttribute('data-wg-injected');
+        ph.removeAttribute('data-wg-theme-pending');
+        ph.removeAttribute('data-wg-slot-hidden');
+        var orig = ph.getAttribute('data-wg-theme-orig-style');
+        if (orig != null) ph.setAttribute('style', orig);
+        else ph.removeAttribute('style');
+        ph.setAttribute('data-wg-theme-failed', '1');
+        wgScheduleInjectFromDom();
+    }
+
+    function wgMountThemeBlock(ph, blockEl) {
+        var anchor = (ph.closest && ph.closest('.wg-widget-embed')) || ph;
+        if (!anchor.parentNode) return;
+        anchor.parentNode.insertBefore(blockEl, anchor);
+        wgRemovePlaceholderElement(ph);
+    }
+
+    /**
+     * Theme khai báo hợp lệ + shop chọn "Theo theme" → chèn thẻ sản phẩm của theme thay cho iframe.
+     * Đánh dấu placeholder ĐỒNG BỘ (data-wg-injected) để luồng iframe bỏ qua trong lúc chờ.
+     */
+    function wgThemeRenderPass() {
+        var decl = wgReadThemeDeclaration();
+        if (!decl) return;
+        var phs = document.querySelectorAll('.wg-block-placeholder:not([data-wg-injected="1"]):not([data-wg-theme-failed="1"])');
+        var jobs = [];
+        for (var i = 0; i < phs.length; i++) {
+            var cfg = wgReadPlaceholderConfig(phs[i]);
+            if (!cfg || !cfg.ok) continue;
+            var ph = phs[i];
+            ph.setAttribute('data-wg-theme-orig-style', ph.getAttribute('style') || '');
+            ph.setAttribute('data-wg-injected', '1');
+            ph.setAttribute('data-wg-theme-pending', '1');
+            wgHideSlotPlaceholder(ph);
+            jobs.push({ ph: ph, cfg: cfg });
+        }
+        if (!jobs.length) return;
+
+        Promise.all(jobs.map(function(job) { return wgFetchPublicBlocks(job.cfg); }))
+            .then(function(payloads) {
+                var themed = [];
+                var ids = [];
+                jobs.forEach(function(job, idx) {
+                    var payload = payloads[idx];
+                    var mode = payload && payload.config && payload.config.theme_render_mode;
+                    var blockIndex = Number(job.cfg.blockIndex);
+                    var block = payload && Array.isArray(payload.blocks)
+                        ? payload.blocks.filter(function(b) { return Number(b.block_index) === blockIndex; })[0]
+                        : null;
+                    var productIds = block && Array.isArray(block.product_ids)
+                        ? block.product_ids.map(String).filter(function(id) { return /^\d{1,20}$/.test(id); })
+                        : [];
+                    if (mode !== WG_THEME_RENDER_MODE || !productIds.length) {
+                        wgThemeFallbackToIframe(job.ph);
+                        return;
+                    }
+                    themed.push({ job: job, block: block, productIds: productIds });
+                    productIds.forEach(function(id) { if (ids.indexOf(id) === -1) ids.push(id); });
+                });
+                if (!themed.length) return null;
+                return wgFetchThemeCards(decl, ids).then(function() {
+                    themed.forEach(function(entry) {
+                        var cards = entry.productIds
+                            .map(function(id) { return wgThemeCardCache[id]; })
+                            .filter(Boolean);
+                        if (!cards.length || !entry.job.ph.isConnected) {
+                            wgThemeFallbackToIframe(entry.job.ph);
+                            return;
+                        }
+                        wgMountThemeBlock(entry.job.ph, wgBuildThemeBlock(entry.block, cards));
+                    });
+                });
+            })
+            .catch(function() {
+                jobs.forEach(function(job) {
+                    if (job.ph.getAttribute('data-wg-theme-pending') === '1') wgThemeFallbackToIframe(job.ph);
+                });
+            });
+    }
+
     function wgInjectIframesFromPlaceholders() {
         if (WG_SKIP_STOREFRONT_INJECT) return;
         wgFinalizeStorefrontWidgetDom();
+        wgThemeRenderPass();
         var list = wgFindPlaceholders();
         for (var j = 0; j < list.length; j++) {
             var placeholder = list[j];
@@ -863,6 +1030,58 @@
         try { source.postMessage(payload, '*'); } catch (e) {}
     }
 
+    // ============================================================
+    // THEME HỆ SINH THÁI — hợp đồng: src/shared/constants/themeContract.ts
+    // ============================================================
+    var WG_THEME_DECLARATION_ID = 'embedify-theme';
+    var WG_THEME_CARD_ATTR = 'data-emb-product-id';
+    var WG_THEME_SUPPORTED_CONTRACTS = [1];
+    var WG_THEME_BATCH_MAX = 50;
+    var WG_THEME_RENDER_MODE = 'theme';
+    var wgThemeDeclarationCache;
+
+    function wgReadThemeDeclaration() {
+        if (wgThemeDeclarationCache !== undefined) return wgThemeDeclarationCache;
+        var decl = null;
+        try {
+            var el = document.getElementById(WG_THEME_DECLARATION_ID);
+            if (el) {
+                var raw = JSON.parse(el.textContent || '{}');
+                var contract = Number(raw.contract);
+                var cardView = String(raw.cardView || '').trim();
+                var limit = Number(raw.batchLimit);
+                var cartApi = String(raw.cartApi || '').trim();
+                if (WG_THEME_SUPPORTED_CONTRACTS.indexOf(contract) !== -1 && /^[a-z0-9_-]{1,40}$/.test(cardView)) {
+                    decl = {
+                        family: String(raw.family || ''),
+                        version: String(raw.version || ''),
+                        contract: contract,
+                        cardView: cardView,
+                        batchLimit: limit > 0 && limit % 1 === 0 ? Math.min(limit, WG_THEME_BATCH_MAX) : WG_THEME_BATCH_MAX,
+                        cartApi: /^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*){0,3}$/.test(cartApi) ? cartApi : '',
+                    };
+                }
+            }
+        } catch (eDecl) {
+            decl = null;
+        }
+        if (decl || document.readyState !== 'loading') wgThemeDeclarationCache = decl;
+        return decl;
+    }
+
+    /** Object giỏ hàng theme khai báo (vd. FOX.cartAction) — theme tự cập nhật số lượng, mở giỏ nhanh, áp khuyến mãi. */
+    function wgThemeCartApi() {
+        var decl = wgReadThemeDeclaration();
+        if (!decl || !decl.cartApi) return null;
+        var obj = window;
+        var parts = decl.cartApi.split('.');
+        for (var i = 0; i < parts.length; i++) {
+            if (obj == null) return null;
+            obj = obj[parts[i]];
+        }
+        return obj && typeof obj.addToCart === 'function' ? obj : null;
+    }
+
     function handleCartAdd(e) {
         var d = e.data;
         var reqId = d.reqId;
@@ -873,6 +1092,20 @@
         if (!variantId) {
             wgPageToast('Thiếu variant ID', true);
             replyToFrame(src, { type: 'wg-add-to-cart-error', reqId: reqId, message: 'Thiếu variant ID' });
+            return;
+        }
+        var themeCart = wgThemeCartApi();
+        if (themeCart) {
+            Promise.resolve()
+                .then(function() { return themeCart.addToCart({ variantId: variantId, quantity: quantity }); })
+                .then(function() {
+                    replyToFrame(src, { type: 'wg-add-to-cart-success', reqId: reqId, quantity: quantity, title: title });
+                })
+                .catch(function(errTheme) {
+                    var mt = (errTheme && errTheme.message) || 'Không thể thêm sản phẩm vào giỏ hàng';
+                    wgPageToast(mt, true);
+                    replyToFrame(src, { type: 'wg-add-to-cart-error', reqId: reqId, message: mt });
+                });
             return;
         }
         wgPageToast('Đang thêm vào giỏ…');
@@ -1504,6 +1737,34 @@
         if (btn) {
             btn.classList.add('wg-loading');
             btn.disabled = true;
+        }
+        var themeCartQv = wgThemeCartApi();
+        if (themeCartQv) {
+            var useThemeBuyNow = redirect && typeof themeCartQv.buyNow === 'function';
+            Promise.resolve()
+                .then(function() {
+                    var line = { variantId: variantId, quantity: qty };
+                    return useThemeBuyNow ? themeCartQv.buyNow(line) : themeCartQv.addToCart(line);
+                })
+                .then(function() {
+                    if (btn) {
+                        btn.classList.remove('wg-loading');
+                        btn.disabled = false;
+                    }
+                    if (redirect && !useThemeBuyNow) {
+                        window.location.href = '/checkout';
+                        return;
+                    }
+                    if (!redirect) wgCloseQuickviewInPage();
+                })
+                .catch(function(errThemeQv) {
+                    if (btn) {
+                        btn.classList.remove('wg-loading');
+                        btn.disabled = false;
+                    }
+                    wgPageToast((errThemeQv && errThemeQv.message) || 'Không thể thêm sản phẩm vào giỏ hàng', true);
+                });
+            return;
         }
         wgPageToast(redirect ? 'Đang chuyển sang thanh toán…' : 'Đang thêm vào giỏ…');
         var body = 'id=' + encodeURIComponent(variantId) + '&quantity=' + encodeURIComponent(qty);

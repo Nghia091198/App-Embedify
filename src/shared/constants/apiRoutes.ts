@@ -28,6 +28,7 @@ export const ApiRoute = {
   AdminProductCollections: '/api/admin/product-collections',
   AdminProductSnapshots: '/api/admin/product-snapshots',
   AdminSnippetInstall: '/api/admin/snippet/install',
+  AdminThemeStatus: '/api/admin/theme-status',
 
   WebhookSubscribe: '/api/webhook/subscribe',
   WebhookStatus: '/api/webhook/status',
