@@ -5,6 +5,8 @@ import { saveConfig } from '@/client/services/configService';
 import type { WidgetConfigParsed } from '@/shared/types/widget';
 import { Toast } from '@/client/components/Toast';
 import { ThemeColorStudio } from '@/client/components/settings/ThemeColorStudio';
+import { ThemeSyncSection } from '@/client/components/settings/ThemeSyncSection';
+import { useThemeStatus } from '@/client/hooks/useThemeStatus';
 import { deriveFontFamilyFromImportUrl } from '@/shared/lib/widgetFont';
 
 type SubTab = 'general' | 'html-css';
@@ -29,6 +31,7 @@ const CONFIG_SNAPSHOT_KEYS: (keyof WidgetConfigParsed)[] = [
   'font_import_url',
   'font_family',
   'theme_cart_count_selector',
+  'theme_render_mode',
 ];
 
 const COLOR_KEYS = new Set<keyof WidgetConfigParsed>(['primary_color']);
@@ -53,6 +56,8 @@ interface SettingsTabProps {
 
 export function SettingsTab({ onBackToContent }: SettingsTabProps) {
   const { config, loading, reload } = useConfig();
+  const theme = useThemeStatus();
+  const themeHandlesCart = Boolean(theme.status?.supported && theme.status.declaration?.cartApi);
   const [draft, setDraft] = useState<WidgetConfigParsed | null>(null);
   const [saving, setSaving] = useState(false);
   const [subTab, setSubTab] = useState<SubTab>('general');
@@ -175,6 +180,11 @@ export function SettingsTab({ onBackToContent }: SettingsTabProps) {
       <div className="flex-1 overflow-y-auto p-6">
         {subTab === 'general' && (
           <div className="mx-auto max-w-3xl space-y-6">
+            <ThemeSyncSection
+              theme={theme}
+              mode={draft.theme_render_mode}
+              onModeChange={(m) => patch('theme_render_mode', m)}
+            />
             <div className="overflow-hidden rounded-xl border border-slate-200 bg-white divide-y divide-slate-100">
               <SettingsAccordionItem
                 id="settings-acc-color"
@@ -313,6 +323,11 @@ export function SettingsTab({ onBackToContent }: SettingsTabProps) {
         {subTab === 'html-css' && (
           <div className="mx-auto space-y-6">
             <section className="rounded-xl border border-slate-200 bg-white p-4">
+              {themeHandlesCart && (
+                <p className="mb-3 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+                  Theme của bạn tự cập nhật số lượng giỏ hàng — không cần điền ô này.
+                </p>
+              )}
               <label className="block text-sm text-slate-700">
                 <span className="font-semibold text-slate-900">Selector badge giỏ (theme)</span>
                 <input
