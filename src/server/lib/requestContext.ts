@@ -7,7 +7,10 @@ import { randomUUID } from 'node:crypto';
  */
 export interface RequestContext {
   requestId: string;
+  /** W3C trace-id (32 hex) — nối log của app với proxy / dịch vụ khác cùng một trace. */
+  traceId?: string;
   method?: string;
+  /** Mẫu route (vd. `/api/admin/blocks/:contentType/:contentId`) — gom log theo endpoint được. */
   route?: string;
   orgId?: string | null;
 }

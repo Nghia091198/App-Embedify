@@ -97,6 +97,8 @@ function write(level: LogLevel, msg: string, bindings: LogContext, ctx?: LogCont
   const merged: Record<string, unknown> = { ...bindings, ...(ctx ?? {}) };
   if (req) {
     if (merged.request_id === undefined) merged.request_id = req.requestId;
+    if (merged.trace_id === undefined && req.traceId) merged.trace_id = req.traceId;
+    if (merged.route === undefined && req.route) merged.route = req.route;
     if (merged.org_id == null && req.orgId) merged.org_id = req.orgId;
   }
   const clean = sanitize(merged) as Record<string, unknown>;
