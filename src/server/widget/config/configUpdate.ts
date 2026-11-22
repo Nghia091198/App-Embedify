@@ -1,70 +1,65 @@
-import { clampProductThumbCount } from '../../db/widgetConfig.js';
+import { z } from 'zod';
 import { ThemeRenderMode } from '../../../shared/constants/themeContract.js';
+import { clampProductThumbCount } from '../../db/widgetConfig.js';
 import { sanitizeThemeColorCss } from './themeColor.js';
 
 /**
- * Đọc body POST /api/admin/config → các cặp [key, giá trị chuỗi] để lưu.
- * Chỉ nhận key đã khai báo dưới đây, đúng kiểu; key lạ / sai kiểu bị bỏ qua. Hàm thuần.
- * Thêm thiết lập mới = thêm key vào đúng nhóm.
+ * Body POST /api/admin/config → các cặp [key, giá trị chuỗi] để lưu.
+ * Mỗi key xét ĐỘC LẬP: sai kiểu → bỏ qua key đó (không loại cả request); key lạ bị loại.
+ * Thêm thiết lập mới = thêm 1 trường vào configUpdateSchema.
  */
-
-const BOOLEAN_KEYS = [
-  'enable_add_to_cart',
-  'enable_quick_view',
-  'show_price',
-  'show_variants',
-  'show_quantity',
-  'show_product_thumbs',
-  'enable_contact',
-] as const;
-
-/** Lưu nguyên văn (CSS, URL, nhãn — khoảng trắng có thể có nghĩa). */
-const RAW_STRING_KEYS = ['contact_label', 'contact_url', 'custom_css', 'font_import_url', 'font_family'] as const;
-
-const TRIMMED_STRING_KEYS = ['theme_cart_count_selector'] as const;
-
-/** Màu theme đi thẳng vào CSS của iframe → phải làm sạch. */
-const THEME_COLOR_KEYS = [
-  'theme_page_bg',
-  'theme_page_text',
-  'theme_title_text',
-  'theme_border_color',
-  'theme_button_color',
-  'theme_link_hover_color',
-] as const;
 
 const DEFAULT_PRIMARY_COLOR = '#1d9e75';
 
-export function buildConfigUpdate(body: Record<string, unknown>): Array<[string, string]> {
-  const entries: Array<[string, string]> = [];
+const flag = z.boolean().optional().catch(undefined);
+/** Lưu nguyên văn (CSS, URL, nhãn — khoảng trắng có thể có nghĩa). */
+const rawText = z.string().optional().catch(undefined);
+/** Màu theme đi thẳng vào CSS của iframe → phải làm sạch. */
+const themeColor = z.string().transform(sanitizeThemeColorCss).optional().catch(undefined);
 
-  for (const key of BOOLEAN_KEYS) {
-    const v = body[key];
-    if (typeof v === 'boolean') entries.push([key, v ? 'true' : 'false']);
-  }
-  for (const key of RAW_STRING_KEYS) {
-    const v = body[key];
-    if (typeof v === 'string') entries.push([key, v]);
-  }
-  for (const key of TRIMMED_STRING_KEYS) {
-    const v = body[key];
-    if (typeof v === 'string') entries.push([key, v.trim()]);
-  }
-  for (const key of THEME_COLOR_KEYS) {
-    const v = body[key];
-    if (typeof v === 'string') entries.push([key, sanitizeThemeColorCss(v)]);
-  }
+export const configUpdateSchema = z.object({
+  enable_add_to_cart: flag,
+  enable_quick_view: flag,
+  show_price: flag,
+  show_variants: flag,
+  show_quantity: flag,
+  show_product_thumbs: flag,
+  enable_contact: flag,
 
-  if (typeof body.primary_color === 'string') {
-    entries.push(['primary_color', body.primary_color.trim() || DEFAULT_PRIMARY_COLOR]);
-  }
-  const thumbCount = body.product_thumb_count;
-  if (typeof thumbCount === 'number' || typeof thumbCount === 'string') {
-    entries.push(['product_thumb_count', String(clampProductThumbCount(thumbCount))]);
-  }
-  if (body.theme_render_mode === ThemeRenderMode.Embedify || body.theme_render_mode === ThemeRenderMode.Theme) {
-    entries.push(['theme_render_mode', body.theme_render_mode]);
-  }
+  contact_label: rawText,
+  contact_url: rawText,
+  custom_css: rawText,
+  font_import_url: rawText,
+  font_family: rawText,
+  theme_cart_count_selector: z.string().trim().optional().catch(undefined),
 
-  return entries;
+  theme_page_bg: themeColor,
+  theme_page_text: themeColor,
+  theme_title_text: themeColor,
+  theme_border_color: themeColor,
+  theme_button_color: themeColor,
+  theme_link_hover_color: themeColor,
+
+  primary_color: z
+    .string()
+    .transform((v) => v.trim() || DEFAULT_PRIMARY_COLOR)
+    .optional()
+    .catch(undefined),
+  product_thumb_count: z
+    .union([z.number(), z.string()])
+    .transform((v) => clampProductThumbCount(v))
+    .optional()
+    .catch(undefined),
+  theme_render_mode: z.enum([ThemeRenderMode.Embedify, ThemeRenderMode.Theme]).optional().catch(undefined),
+});
+
+export type ConfigUpdate = z.output<typeof configUpdateSchema>;
+
+/** Body không phải object (null, chuỗi…) → không có gì để lưu. */
+export function buildConfigUpdate(body: unknown): Array<[string, string]> {
+  const parsed = configUpdateSchema.safeParse(body && typeof body === 'object' ? body : {});
+  if (!parsed.success) return [];
+  return Object.entries(parsed.data)
+    .filter(([, value]) => value !== undefined)
+    .map(([key, value]) => [key, String(value)]);
 }
