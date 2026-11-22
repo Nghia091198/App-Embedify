@@ -1,5 +1,6 @@
 import type { Context, ErrorHandler, NotFoundHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
+import { matchedRoutes, routePath } from 'hono/route';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { API_ERROR_STATUS, ApiErrorCode } from '../../shared/constants/apiErrors.js';
 import { logger } from '../lib/logger.js';
@@ -17,13 +18,14 @@ export function jsonError(c: Context, code: ApiErrorCode, extra?: Record<string,
   );
 }
 
-/** Lỗi không bắt ở handler: MỘT nơi ghi log kèm stack (request_id / trace_id / route do logger tự gắn). */
+/** Lỗi không bắt ở handler: MỘT nơi ghi `logger(tên handler, mẫu route, err)` (request_id / trace_id do logger tự gắn). */
 export const onAppError: ErrorHandler<AppEnv> = (err, c) => {
   if (err instanceof HTTPException) {
     logger.warn('http exception', { status: err.status, message: err.message });
     return err.getResponse();
   }
-  logger.error('unhandled error', { method: c.req.method, path: c.req.path, err });
+  const handlerName = matchedRoutes(c).at(-1)?.handler.name || 'anonymousHandler';
+  logger(handlerName, routePath(c, -1), err, { method: c.req.method, path: c.req.path });
   return jsonError(c, ApiErrorCode.InternalError);
 };
 

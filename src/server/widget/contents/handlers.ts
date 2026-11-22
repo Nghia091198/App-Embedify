@@ -1,5 +1,6 @@
 import type { Response } from 'express';
 import { ApiErrorCode } from '../../../shared/constants/apiErrors.js';
+import { ApiRoute } from '../../../shared/constants/apiRoutes.js';
 import { ContentType, isMissingBlogId, parseContentType } from '../../../shared/constants/contentType.js';
 import type { ContentRef } from '../../../shared/types/widget.js';
 import {
@@ -102,7 +103,7 @@ export async function adminContentsWithBlocksHas(req: HaravanRequest, res: Respo
   try {
     noStore(res).json({ has: await hasConfiguredContent(String(orgId), type) });
   } catch (err) {
-    logger.error('adminContentsWithBlocksHas failed', { org_id: orgId, err });
+    logger('adminContentsWithBlocksHas', ApiRoute.AdminContentsWithBlocksHas, err, { org_id: orgId });
     sendError(res, ApiErrorCode.InternalError);
   }
 }
@@ -127,7 +128,7 @@ export async function adminListContentsWithBlocks(req: HaravanRequest, res: Resp
     const items = await hydrateConfiguredContentItems({ accessToken: shop.token, contentType: type, keys: slice });
     noStore(res).json({ items, page, page_size: pageSize, has_more, total });
   } catch (err) {
-    logger.error('adminListContentsWithBlocks failed', { org_id: shop.orgId, err });
+    logger('adminListContentsWithBlocks', ApiRoute.AdminContentsWithBlocks, err, { org_id: shop.orgId });
     sendError(res, ApiErrorCode.InternalError);
   }
 }

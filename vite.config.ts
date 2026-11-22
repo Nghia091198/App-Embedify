@@ -83,6 +83,10 @@ function widgetBackendPlugin(): Plugin {
     configureServer(server) {
       let authApp: Connect.NextHandleFunction | undefined;
 
+      server.httpServer?.once('listening', () => {
+        void import('./src/server/startupReport').then((mod) => mod.logStartupReport('development'));
+      });
+
       server.middlewares.use(widgetPublicAssetCacheMiddleware());
 
       server.middlewares.use(async (req, res, next) => {

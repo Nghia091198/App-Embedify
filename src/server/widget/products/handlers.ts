@@ -1,5 +1,6 @@
 import type { Response } from 'express';
 import { ApiErrorCode } from '../../../shared/constants/apiErrors.js';
+import { ApiRoute } from '../../../shared/constants/apiRoutes.js';
 import { getWidgetConfigParsed } from '../../db/widgetConfig.js';
 import {
   fetchProductSnapshotsByIdsWithRetry,
@@ -35,7 +36,7 @@ export async function adminListProductCollections(req: HaravanRequest, res: Resp
   try {
     noStore(res).json({ items: await listAllCustomCollectionsForPicker(token) });
   } catch (err) {
-    logger.error('adminListProductCollections failed', { err });
+    logger('adminListProductCollections', ApiRoute.AdminProductCollections, err);
     sendError(res, ApiErrorCode.InternalError);
   }
 }

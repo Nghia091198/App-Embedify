@@ -29,6 +29,14 @@ export interface LogContext {
 }
 
 export interface Logger {
+  /**
+   * Log tại MỘT hàm xử lý API — cú pháp chuẩn để điều tra sự cố:
+   *   logger('adminPostBlocks', ApiRoute.AdminBlocks, err)          → mức error, kèm stack
+   *   logger('adminPostBlocks', ApiRoute.AdminBlocks, err, { org_id })
+   *   logger('adminPostBlocks', ApiRoute.AdminBlocks)                → mức info (mốc xử lý)
+   * Ghi thành field `fn` + `api` → lọc log theo hàm hoặc theo endpoint.
+   */
+  (fn: string, api: string, err?: unknown, ctx?: LogContext): void;
   debug(msg: string, ctx?: LogContext): void;
   info(msg: string, ctx?: LogContext): void;
   warn(msg: string, ctx?: LogContext): void;
@@ -120,13 +128,25 @@ function write(level: LogLevel, msg: string, bindings: LogContext, ctx?: LogCont
 }
 
 function createLogger(bindings: LogContext = {}): Logger {
-  return {
-    debug: (msg, ctx) => write('debug', msg, bindings, ctx),
-    info: (msg, ctx) => write('info', msg, bindings, ctx),
-    warn: (msg, ctx) => write('warn', msg, bindings, ctx),
-    error: (msg, ctx) => write('error', msg, bindings, ctx),
-    child: (more) => createLogger({ ...bindings, ...more }),
+  const logAtFunction = (fn: string, api: string, err?: unknown, ctx?: LogContext) => {
+    if (err === undefined) {
+      write('info', fn, bindings, { fn, api, ...ctx });
+      return;
+    }
+    write('error', `${fn} failed`, bindings, { fn, api, err, ...ctx });
   };
+  return Object.assign(logAtFunction, {
+    debug: (msg: string, ctx?: LogContext) => write('debug', msg, bindings, ctx),
+    info: (msg: string, ctx?: LogContext) => write('info', msg, bindings, ctx),
+    warn: (msg: string, ctx?: LogContext) => write('warn', msg, bindings, ctx),
+    error: (msg: string, ctx?: LogContext) => write('error', msg, bindings, ctx),
+    child: (more: LogContext) => createLogger({ ...bindings, ...more }),
+  });
+}
+
+/** Cấu hình đang dùng — in ra khi khởi động để biết log đang ở mức / định dạng nào. */
+export function loggerSettings(): { level: LevelSetting; format: 'json' | 'pretty' } {
+  return { level: readLevel(), format: readFormat() };
 }
 
 export const logger: Logger = createLogger();

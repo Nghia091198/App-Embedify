@@ -57,6 +57,9 @@ public/            # widget-snippet.js, widget-frame.html — URL cố định, 
 
 ## 🛠️ Công cụ bắt buộc dùng
 - Log server: `logger` (`server/lib/logger.ts`) — không `console.*` (trừ script CLI).
+  - Lỗi trong hàm xử lý API: `logger('tênHàm', ApiRoute.Xxx, err, { org_id })` — ghi `fn` + `api` + stack; KHÔNG viết `logger.error('xxx failed', …)` tự do.
+  - Handler Express bọc bằng `asyncMw`, route Hono dùng hàm CÓ TÊN (`async function getPublicBlocks(c)`) → lỗi không bắt vẫn tự log đúng tên hàm + mẫu route.
+  - Không log giá trị người dùng gửi lên (dữ liệu khách); lỗi validation chỉ log đường dẫn trường + lý do.
 - Gọi Haravan: `createOmniClient` (`server/haravan/api/client.ts`).
 - Gọi API từ client: `api` (`client/lib/apiClient.ts`).
 - ENV cài app: `getHaravanAuthConfig()` (`server/haravan/auth/config.ts`) — không đọc `process.env.HARAVAN_*` rải rác.

@@ -1,5 +1,6 @@
 import type { Response } from 'express';
 import { ApiErrorCode } from '../../../shared/constants/apiErrors.js';
+import { ApiRoute } from '../../../shared/constants/apiRoutes.js';
 import type { AdminBlockHistoryPage } from '../../../shared/types/adminApi.js';
 import { enrichBlockHistoryItems } from '../../db/widgetBlockHistoryEnrich.js';
 import { listBlockHistory } from '../../db/widgetBlockHistory.js';
@@ -39,7 +40,7 @@ export async function adminGetBlockHistory(req: HaravanRequest, res: Response): 
     };
     noStore(res).json(page);
   } catch (err) {
-    logger.error('adminGetBlockHistory failed', { org_id: shop.orgId, err });
+    logger('adminGetBlockHistory', ApiRoute.AdminBlockHistory, err, { org_id: shop.orgId });
     sendError(res, ApiErrorCode.InternalError);
   }
 }

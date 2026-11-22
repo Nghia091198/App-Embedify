@@ -3,13 +3,26 @@ import { ApiErrorCode } from '../../shared/constants/apiErrors.js';
 import type { HaravanSessionRow } from '../db/sessionStore.js';
 import type { HaravanRequest } from '../haravan/types/index.js';
 import { sendError } from '../lib/http/sendError.js';
+import { logger } from '../lib/logger.js';
 
 type HaravanHandler = (req: HaravanRequest, res: Response, next: NextFunction) => void | Promise<void>;
 
-/** Bọc handler async: lỗi không bắt → chuyển cho errorHandler của Express (log + 500). */
+/** Mẫu route Express (`/api/admin/blocks/:contentType/:contentId`) — gom log theo endpoint, không theo id. */
+function routePattern(req: HaravanRequest): string {
+  const pattern: unknown = req.route?.path;
+  return typeof pattern === 'string' ? pattern : req.path;
+}
+
+/**
+ * Bọc handler async: lỗi không bắt → `logger(tên handler, mẫu route, err)` + 500 kèm request_id.
+ * Mọi route có log lỗi đủ "hàm nào, API nào" mà handler không phải tự viết.
+ */
 export function asyncMw(fn: HaravanHandler): (req: HaravanRequest, res: Response, next: NextFunction) => void {
   return (req, res, next) => {
-    void Promise.resolve(fn(req, res, next)).catch(next);
+    void Promise.resolve(fn(req, res, next)).catch((err: unknown) => {
+      logger(fn.name || 'anonymousHandler', routePattern(req), err);
+      if (!res.headersSent) sendError(res, ApiErrorCode.InternalError, { request_id: res.getHeader('x-request-id') ?? null });
+    });
   };
 }
 

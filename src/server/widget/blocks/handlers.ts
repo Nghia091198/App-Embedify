@@ -1,5 +1,6 @@
 import type { Response } from 'express';
 import { ApiErrorCode } from '../../../shared/constants/apiErrors.js';
+import { ApiRoute } from '../../../shared/constants/apiRoutes.js';
 import {
   ContentType,
   isEditorialContent,
@@ -103,7 +104,7 @@ export async function adminGetBlocks(req: HaravanRequest, res: Response): Promis
     const blocks = await hydrateProductsCache(shop.token, shop.orgId, rows, { repairDb: true });
     noStore(res).json({ blocks, haravan_has_widget_markup: haravanHasWidgetMarkup });
   } catch (err) {
-    logger.error('adminGetBlocks failed', { org_id: shop.orgId, err });
+    logger('adminGetBlocks', ApiRoute.AdminBlocksOfContent, err, { org_id: shop.orgId });
     sendError(res, ApiErrorCode.InternalError);
   }
 }
@@ -141,7 +142,7 @@ async function recordBlockHistory(input: {
     return { events: events.length };
   } catch (err) {
     const error = err instanceof Error ? err.message : String(err);
-    logger.warn('block history insert failed', { org_id: shop.orgId, err });
+    logger('recordBlockHistory', ApiRoute.AdminBlocks, err, { org_id: shop.orgId, content_id: content.id });
     return { events: 0, error };
   }
 }
@@ -249,7 +250,7 @@ export async function adminPostBlocks(req: HaravanRequest, res: Response): Promi
       history_error: history.error,
     });
   } catch (err) {
-    logger.error('adminPostBlocks failed', { org_id: shop.orgId, err });
+    logger('adminPostBlocks', ApiRoute.AdminBlocks, err, { org_id: shop.orgId });
     sendError(res, ApiErrorCode.InternalError);
   }
 }
@@ -320,7 +321,7 @@ export async function adminCleanupOrphanBlocks(req: HaravanRequest, res: Respons
       note: 'Article: không có blog_id trong DB — mở bài trong admin để adminGetBlocks dọn orphan.',
     });
   } catch (err) {
-    logger.error('adminCleanupOrphanBlocks failed', { org_id: shop.orgId, err });
+    logger('adminCleanupOrphanBlocks', ApiRoute.AdminCleanupOrphanBlocks, err, { org_id: shop.orgId });
     sendError(res, ApiErrorCode.InternalError);
   }
 }

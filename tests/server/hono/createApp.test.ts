@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 const { logMock } = vi.hoisted(() => ({
-  logMock: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), child: vi.fn() },
+  logMock: Object.assign(vi.fn(), { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), child: vi.fn() }),
 }));
 vi.mock('@/server/lib/logger.js', () => ({ logger: logMock }));
 
@@ -16,7 +16,7 @@ const TRACE = '4bf92f3577b34da6a3ce929d0e0e4736';
 function buildApp() {
   const app = createHonoApp();
   app.get('/api/items/:id', (c) => c.json({ ctx: getRequestContext() }));
-  app.get('/boom', () => {
+  app.get('/boom', function boom() {
     throw new Error('db down');
   });
   app.post('/api/things', zValidator('json', z.object({ name: z.string().min(1), qty: z.number() }), validationHook), (c) =>
@@ -51,12 +51,12 @@ describe('createHonoApp — truy vết & log', () => {
     );
   });
 
-  it('lỗi không bắt → 500 internal_error kèm request_id, log error có stack', async () => {
+  it('lỗi không bắt → 500 internal_error kèm request_id; log logger(tên handler, mẫu route, err)', async () => {
     const res = await buildApp().request('/boom');
     const body = (await res.json()) as Record<string, unknown>;
     expect(res.status).toBe(500);
     expect(body).toEqual({ error: 'internal_error', request_id: res.headers.get('x-request-id') });
-    expect(logMock.error).toHaveBeenCalledWith('unhandled error', expect.objectContaining({ err: expect.any(Error) }));
+    expect(logMock).toHaveBeenCalledWith('boom', '/boom', expect.any(Error), expect.objectContaining({ method: 'GET' }));
     expect(logMock.error).toHaveBeenCalledWith('request', expect.objectContaining({ status: 500 }));
   });
 

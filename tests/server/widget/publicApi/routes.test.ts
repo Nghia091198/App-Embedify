@@ -7,7 +7,7 @@ const { loadPublicBlocks, addToStorefrontCart } = vi.hoisted(() => ({
 vi.mock('@/server/widget/publicApi/handlers.js', () => ({ loadPublicBlocks }));
 vi.mock('@/server/api/storefrontProxy.js', () => ({ addToStorefrontCart }));
 vi.mock('@/server/lib/logger.js', () => ({
-  logger: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), child: vi.fn() },
+  logger: Object.assign(vi.fn(), { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), child: vi.fn() }),
 }));
 
 import { buildHonoApp } from '@/server/hono/app';

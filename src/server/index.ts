@@ -15,6 +15,7 @@ const { logger } = await import('./lib/logger.js');
 const { assertHaravanAuthConfig } = await import('./haravan/auth/config.js');
 const { createHaravanApp } = await import('./haravan/index.js');
 const { createServerApp } = await import('./serverApp.js');
+const { logStartupReport } = await import('./startupReport.js');
 
 // Thiếu HARAVAN_CLIENT_ID / SECRET / REDIRECT_URI → dừng ngay, không đợi tới lúc merchant cài app mới lỗi.
 try {
@@ -31,6 +32,7 @@ const distDir = path.resolve(process.env.DIST_DIR || 'dist');
 const app = createServerApp({ distDir, backend: createHaravanApp() });
 const server = app.listen(port, host, () => {
   logger.info(`server listening on http://${host}:${port}`, { mode, env_files: loadedEnvFiles, dist: distDir });
+  void logStartupReport(mode);
 });
 
 let shuttingDown = false;

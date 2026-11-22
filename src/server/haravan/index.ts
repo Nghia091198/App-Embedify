@@ -26,8 +26,9 @@ function asyncHandler(
 ): (req: HaravanRequest, res: Response) => void {
   return (req, res) => {
     void Promise.resolve(fn(req, res)).catch((err: unknown) => {
-      logger.error('route handler failed', { route: req.path, method: req.method, err });
-      if (!res.headersSent) sendError(res, ApiErrorCode.InternalError);
+      const pattern: unknown = req.route?.path;
+      logger(fn.name || 'anonymousHandler', typeof pattern === 'string' ? pattern : req.path, err);
+      if (!res.headersSent) sendError(res, ApiErrorCode.InternalError, { request_id: res.getHeader('x-request-id') ?? null });
     });
   };
 }

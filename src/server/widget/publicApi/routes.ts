@@ -27,7 +27,7 @@ export function registerPublicApiRoutes(app: Hono<AppEnv>): void {
   app.get(
     ApiRoute.WidgetBlocks,
     zValidator('query', publicBlocksQuerySchema, validationHookWith(ApiErrorCode.MissingParams)),
-    async (c) => {
+    async function getPublicBlocks(c) {
       const query = c.req.valid('query');
       try {
         const result = await loadPublicBlocks(query);
@@ -35,11 +35,10 @@ export function registerPublicApiRoutes(app: Hono<AppEnv>): void {
         c.header('Cache-Control', 'no-store');
         return c.json(result.body);
       } catch (err) {
-        logger.error('public blocks failed', {
+        logger('getPublicBlocks', ApiRoute.WidgetBlocks, err, {
           org_id: query.org_id,
           content_type: query.content_type,
           content_id: query.content_id,
-          err,
         });
         return jsonError(c, ApiErrorCode.ServiceUnavailable);
       }
@@ -55,7 +54,7 @@ export function registerPublicApiRoutes(app: Hono<AppEnv>): void {
     bodyLimit({ maxSize: CART_ADD_BODY_LIMIT_BYTES }),
     zValidator('json', cartAddBodySchema, validationHookWith(ApiErrorCode.MissingVariantId)),
     zValidator('query', cartAddQuerySchema, validationHookWith(ApiErrorCode.BadParams)),
-    async (c) => {
+    async function storefrontCartAdd(c) {
       const { variantId, quantity } = c.req.valid('json');
       const result = await addToStorefrontCart({
         variantId,
