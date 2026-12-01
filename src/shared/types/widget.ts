@@ -220,6 +220,8 @@ export interface WidgetPublicRenderFlags {
 }
 
 export interface AdminContentListItem {
+  /** Số block đang có (chỉ GET /api/admin/contents); thiếu = không đếm được. */
+  block_count?: number;
   id: string;
   title: string;
   handle: string;

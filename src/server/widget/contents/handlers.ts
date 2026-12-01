@@ -9,6 +9,7 @@ import {
   paginateConfiguredKeys,
 } from '../../db/widgetBlocksConfigured.js';
 import { getWidgetConfigParsed } from '../../db/widgetConfig.js';
+import { countBlocksByContentIds } from '../../db/widgetBlockCounts.js';
 import { getArticle, getPage, listArticlesAggregated, listPagesContent } from '../../haravan/services/contents.js';
 import { getProductDetail, listProductsAsContent } from '../../haravan/services/products.js';
 import type { HaravanRequest } from '../../haravan/types/index.js';
@@ -44,15 +45,25 @@ function listContentsOfType(input: { token: string; type: ContentType; page: num
 export async function adminListContents(req: HaravanRequest, res: Response): Promise<void> {
   const shop = requireShopSession(req, res);
   if (!shop) return;
+  const type = parseContentType(String(req.query.type ?? '')) ?? ContentType.Article;
   const cfg = await getWidgetConfigParsed(shop.orgId);
   const data = await listContentsOfType({
     token: shop.token,
-    type: parseContentType(String(req.query.type ?? '')) ?? ContentType.Article,
+    type,
     page: parsePage(req.query.page),
     q: String(req.query.q ?? ''),
     showHiddenProducts: cfg.show_hidden_products,
   });
-  noStore(res).json(data);
+  const counts = await countBlocksByContentIds(
+    shop.orgId,
+    type,
+    data.items.map((it) => String(it.id)),
+  ).catch((err: unknown) => {
+    logger('adminListContents', ApiRoute.AdminContents, err, { org_id: shop.orgId, step: 'count_blocks' });
+    return null;
+  });
+  const items = counts ? data.items.map((it) => ({ ...it, block_count: counts.get(String(it.id)) ?? 0 })) : data.items;
+  noStore(res).json({ ...data, items });
 }
 
 // ─── GET /api/admin/content-detail?type&id&blog_id ──────────

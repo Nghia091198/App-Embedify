@@ -1028,7 +1028,7 @@ export function MainPage({ shopDomain, urlSyncActive = true, onEditorModeChange 
           </div>
         </>
       ) : (
-        <div className="mx-auto flex h-full min-h-0 w-full max-w-3xl flex-col px-4 py-6 md:px-8">
+        <div className="mx-auto flex h-full min-h-0 w-full max-w-5xl flex-col px-4 py-6 md:px-8">
           <h1 className="mb-4 text-2xl font-bold text-slate-900">Nội dung</h1>
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white">
             {configuredListOpen ? (
@@ -1063,7 +1063,6 @@ export function MainPage({ shopDomain, urlSyncActive = true, onEditorModeChange 
                 onLoadMore={() => {
                   if (!listLoading && hasMore) setPage((p) => p + 1);
                 }}
-                selectedId={null}
                 onSelect={(it) => void onSelectContent(it)}
                 showConfiguredLink={hasConfiguredBlocks}
                 onViewAllConfigured={() => setConfiguredListOpen(true)}
