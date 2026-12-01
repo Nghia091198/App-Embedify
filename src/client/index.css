@@ -14,7 +14,7 @@
 .wg-preview,
 .wg-preview-root {
     /* --wg-color: #1d9e75; */
-    /* --wg-font: 'Plus Jakarta Sans', system-ui, sans-serif; */
+    /* --wg-font: 'Be Vietnam Pro', system-ui, sans-serif; */
     font-family: var(--wg-font);
     font-weight: 400;
     background: var(--wg-page-bg, transparent);
