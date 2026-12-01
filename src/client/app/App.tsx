@@ -32,6 +32,9 @@ export function App() {
   const [me, setMe] = useState<AuthMeResponse | null | false>(false);
   const [settingsMounted, setSettingsMounted] = useState(false);
   const [historyMounted, setHistoryMounted] = useState(false);
+  /** Màn soạn block là toàn trang — ẩn sidebar. */
+  const [editingContent, setEditingContent] = useState(false);
+  const showSidebar = !(tab === 'content' && editingContent);
 
   const oauthError = useMemo(
     () => (typeof window === 'undefined' ? null : readOAuthError(window.location.search)),
@@ -116,16 +119,22 @@ export function App() {
 
   return (
     <div className="flex h-screen min-h-screen flex-col bg-slate-50 md:flex-row">
-      <AppSidebar
-        appName={WIDGET_DEFAULTS.APP_NAME}
-        shopName={me.orgname ?? me.email ?? me.orgid}
-        current={tab}
-        onNavigate={goToView}
-        supportUrl={APP_INFO.supportUrl}
-      />
+      {showSidebar ? (
+        <AppSidebar
+          appName={WIDGET_DEFAULTS.APP_NAME}
+          shopName={me.orgname ?? me.email ?? me.orgid}
+          current={tab}
+          onNavigate={goToView}
+          supportUrl={APP_INFO.supportUrl}
+        />
+      ) : null}
       <main className="min-h-0 min-w-0 flex-1 overflow-hidden bg-white">
         <div className={tab === 'content' ? 'h-full' : 'hidden'}>
-          <MainPage shopDomain={me.shop_domain ?? null} urlSyncActive={tab === 'content'} />
+          <MainPage
+            shopDomain={me.shop_domain ?? null}
+            urlSyncActive={tab === 'content'}
+            onEditorModeChange={setEditingContent}
+          />
         </div>
 
         {(tab === 'settings' || settingsMounted) && (

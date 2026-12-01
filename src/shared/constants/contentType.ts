@@ -47,3 +47,19 @@ export function isEditorialContent(type: ContentType): boolean {
     }
   }
 }
+
+/** Nhãn tiếng Việt hiển thị cho merchant. */
+export function contentTypeLabel(type: ContentType): string {
+  switch (type) {
+    case ContentType.Article:
+      return 'Bài viết';
+    case ContentType.Page:
+      return 'Trang';
+    case ContentType.Product:
+      return 'Sản phẩm';
+    default: {
+      const unhandled: never = type;
+      return unhandled;
+    }
+  }
+}

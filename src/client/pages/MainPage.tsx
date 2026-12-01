@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ConfiguredContentPanel } from '@/client/components/ConfiguredContentPanel';
-import { ContentDetail } from '@/client/components/ContentDetail';
 import { ContentList } from '@/client/components/ContentList';
 import { ConfirmDialog } from '@/client/components/ConfirmDialog';
+import { BlockInspector } from '@/client/components/editor/BlockInspector';
+import { ContentPreview } from '@/client/components/editor/ContentPreview';
+import { EditorToolbar } from '@/client/components/editor/EditorToolbar';
 import { StaleWidgetRequiredModal } from '@/client/components/StaleWidgetRequiredModal';
 import { LoadingOverlay } from '@/client/components/LoadingOverlay';
 import { ProductPicker } from '@/client/components/ProductPicker';
 import { Toast, type ToastVariant } from '@/client/components/Toast';
 import { useConfig } from '@/client/hooks/useConfig';
 import { useDebouncedValue } from '@/client/hooks/useDebouncedValue';
-import { ContentType, requiresBlogId } from '@/shared/constants/contentType';
+import { ContentType, contentTypeLabel, requiresBlogId } from '@/shared/constants/contentType';
 import type {
   AdminContentListItem,
   ProductCustomCollectionItem,
@@ -138,6 +140,8 @@ interface MainPageProps {
   shopDomain: string | null;
   /** Chỉ sync URL khi tab Nội dung đang active (tránh ghi đè `view=history`). */
   urlSyncActive?: boolean;
+  /** true khi đang soạn 1 nội dung (màn toàn trang) — App ẩn sidebar. */
+  onEditorModeChange?: (editing: boolean) => void;
 }
 
 function ensureSelectedInItems(
@@ -174,7 +178,7 @@ function ensureSelectedInItems(
   return next;
 }
 
-export function MainPage({ shopDomain, urlSyncActive = true }: MainPageProps) {
+export function MainPage({ shopDomain, urlSyncActive = true, onEditorModeChange }: MainPageProps) {
   const [pendingDeepLink, setPendingDeepLink] = useState(() => {
     if (typeof window === 'undefined') return null;
     return parseHaravanAppLinkContext(window.location.search);
@@ -903,128 +907,171 @@ export function MainPage({ shopDomain, urlSyncActive = true }: MainPageProps) {
     return Math.max(0, blocks.findIndex((b) => b.id === activeBlock.id));
   }, [blocks, activeBlock]);
 
+  useEffect(() => {
+    onEditorModeChange?.(selected != null);
+  }, [selected, onEditorModeChange]);
+
+  /** Về danh sách: bỏ nội dung đang soạn khỏi state + URL (giữ loại nội dung) — tải lại trang không mở lại nội dung. */
+  const leaveEditor = useCallback(() => {
+    setSelected(null);
+    setBlocks([]);
+    setActiveBlockId(null);
+    setAddBlockGate(null);
+    setHaravanHasStaleWidget(false);
+    setPersistedSig(serializeBlocksSignature([]));
+    const nextSearch = buildHaravanAppLinkSearch(window.location.search, { type: contentType });
+    window.history.replaceState(null, '', `${window.location.pathname}${nextSearch}${window.location.hash}`);
+  }, [contentType]);
+
+  const closeEditor = useCallback(() => {
+    if (!blocksDirty) {
+      leaveEditor();
+      return;
+    }
+    setConfirm({
+      title: 'Rời màn soạn?',
+      message: 'Các thay đổi chưa lưu trên nội dung này sẽ bị mất.',
+      onOk: () => {
+        setConfirm(null);
+        leaveEditor();
+      },
+    });
+  }, [blocksDirty, leaveEditor]);
+
   return (
-    <div className="grid h-[calc(100vh-57px)] min-h-0 grid-cols-1 gap-0 lg:grid-cols-12">
+    <div className="flex h-full min-h-0 flex-col">
       <LoadingOverlay show={saving || globalLoading} />
-      <div className="flex h-full min-h-0 flex-col overflow-hidden lg:col-span-3">
-        {configuredListOpen ? (
-          <ConfiguredContentPanel
-            contentType={contentType}
-            selectedId={selected?.id ?? null}
-            refreshToken={configuredRefreshToken}
-            onSelect={(it) => {
-              setConfiguredListOpen(false);
-              void onSelectContent(it);
-            }}
-            onClose={() => setConfiguredListOpen(false)}
-            onEmpty={() => {
-              setConfiguredListOpen(false);
-              setConfiguredBlocksHint(false);
-              void reloadConfig({ silent: true });
-            }}
-          />
-        ) : (
-          <ContentList
-            contentType={contentType}
-            onContentTypeChange={(t) => {
-              setContentType(t);
-              setPage(1);
-              setSelected(null);
-              setBlocks([]);
-              setActiveBlockId(null);
-            }}
-            search={search}
-            onSearchChange={setSearch}
-            items={items}
-            loading={listLoading}
-            hasMore={hasMore}
-            infiniteScrollEnabled={contentListScrollEnabled}
-            onLoadMore={() => {
-              if (!listLoading && hasMore) setPage((p) => p + 1);
-            }}
-            selectedId={selected?.id ?? null}
-            onSelect={(it) => void onSelectContent(it)}
-            showConfiguredLink={hasConfiguredBlocks}
-            onViewAllConfigured={() => setConfiguredListOpen(true)}
-          />
-        )}
-      </div>
-      <div className="flex h-full min-h-0 flex-col overflow-hidden lg:col-span-5">
-        {selected ? (
-          <ContentDetail
+      {selected ? (
+        <>
+          <EditorToolbar
             title={selected.title}
-            bodyHtml={selected.body_html}
-            blocks={blocks}
-            previewFlags={contentPreviewFlags}
-            activeBlockId={activeBlockId}
-            onActiveBlock={setActiveBlockId}
-            positionOptions={positionOptions}
-            maxBlocks={maxBlocks}
-            onChangeBlock={changeBlock}
-            onDeleteBlock={deleteBlock}
-            onAddBlock={tryAddBlock}
-            onSave={() => void saveBlocks()}
+            typeLabel={contentTypeLabel(selected.type)}
+            dirty={blocksDirty}
             saving={saving}
-            canSave={blocksDirty}
-            addBlockGate={addBlockGate}
-            onSaveUnsavedBeforeAdd={() => void saveBlocks({ thenAddBlock: true })}
-            onReviewUnsavedBeforeAdd={onReviewUnsavedBeforeAdd}
-            haravanHasStaleWidget={haravanHasStaleWidget}
-            onCleanHaravanStaleWidget={() => cleanHaravanStaleWidget()}
+            onSave={() => void saveBlocks()}
+            onBack={closeEditor}
             liveStorefrontUrl={liveStorefrontUrl}
             haravanAdminEditUrl={haravanAdminEditUrl}
-            previewAppearance={
-              config
-                ? {
-                    primaryColor: config.primary_color?.trim() || '#1d9e75',
-                    fontFamily:
-                      resolveWidgetFontFamily(config.font_import_url, config.font_family) ||
-                      undefined,
-                  }
-                : null
-            }
           />
-        ) : (
-          <div className="flex h-full items-center justify-center border-r border-slate-200 text-sm text-slate-500">
-            Chọn một nội dung bên trái.
+          <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_420px] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
+            <ContentPreview
+              bodyHtml={selected.body_html}
+              blocks={blocks}
+              previewFlags={contentPreviewFlags}
+              activeBlockId={activeBlockId}
+              onActiveBlock={setActiveBlockId}
+              positionOptions={positionOptions}
+              onChangeBlock={changeBlock}
+              previewAppearance={
+                config
+                  ? {
+                      primaryColor: config.primary_color?.trim() || '#1d9e75',
+                      fontFamily: resolveWidgetFontFamily(config.font_import_url, config.font_family) || undefined,
+                    }
+                  : null
+              }
+            />
+            <div className="flex min-h-0 flex-col border-slate-200 bg-white lg:overflow-y-auto lg:border-l">
+              <BlockInspector
+                blocks={blocks}
+                activeBlock={activeBlock}
+                onActiveBlock={setActiveBlockId}
+                maxBlocks={maxBlocks}
+                onAddBlock={tryAddBlock}
+                onChangeBlock={changeBlock}
+                onDeleteBlock={deleteBlock}
+                positionOptions={positionOptions}
+                saving={saving}
+                canSave={blocksDirty}
+                addBlockGate={addBlockGate}
+                onSaveUnsavedBeforeAdd={() => void saveBlocks({ thenAddBlock: true })}
+                onReviewUnsavedBeforeAdd={onReviewUnsavedBeforeAdd}
+                haravanHasStaleWidget={haravanHasStaleWidget}
+                onCleanHaravanStaleWidget={cleanHaravanStaleWidget}
+              />
+              <div className="flex min-h-[480px] flex-1 flex-col">
+                <ProductPicker
+                  search={productSearch}
+                  onSearchChange={setProductSearch}
+                  collections={productCollections}
+                  collectionId={productCollectionId}
+                  onCollectionChange={setProductCollectionId}
+                  collectionsLoading={productCollectionsLoading}
+                  items={products}
+                  loading={productLoading}
+                  hasMore={productHasMore}
+                  infiniteScrollEnabled={productPickerScrollEnabled}
+                  onLoadMore={() => {
+                    if (!productLoading && productHasMore) setProductPage((p) => p + 1);
+                  }}
+                  onAdd={addProductToActive}
+                  blockProductIds={blockProductIds}
+                  blockFull={(activeBlock?.product_ids.length ?? 0) >= maxProducts}
+                  flashProductId={pickerFlashProductId}
+                  productBlockMap={productBlockMap}
+                  showSelectedProducts={blocks.length > 0}
+                  selectedBlockIndex1={activeBlockIndex + 1}
+                  selectedInBlock={activeBlock?.products_cache ?? []}
+                  maxProductsPerBlock={maxProducts}
+                  onRemoveFromBlock={(pid) => {
+                    if (activeBlock) removeProductFromBlock(activeBlock.id, pid);
+                  }}
+                  onReorderInBlock={(from, to) => {
+                    if (activeBlock) reorderProductsInBlock(activeBlock.id, from, to);
+                  }}
+                  onClearBlockProducts={() => {
+                    if (activeBlock) clearBlockProducts(activeBlock.id);
+                  }}
+                />
+              </div>
+            </div>
           </div>
-        )}
-      </div>
-      <div className="flex h-full min-h-0 flex-col overflow-hidden lg:col-span-4">
-        <ProductPicker
-          search={productSearch}
-          onSearchChange={setProductSearch}
-          collections={productCollections}
-          collectionId={productCollectionId}
-          onCollectionChange={setProductCollectionId}
-          collectionsLoading={productCollectionsLoading}
-          items={products}
-          loading={productLoading}
-          hasMore={productHasMore}
-          infiniteScrollEnabled={productPickerScrollEnabled}
-          onLoadMore={() => {
-            if (!productLoading && productHasMore) setProductPage((p) => p + 1);
-          }}
-          onAdd={addProductToActive}
-          blockProductIds={blockProductIds}
-          blockFull={(activeBlock?.product_ids.length ?? 0) >= maxProducts}
-          flashProductId={pickerFlashProductId}
-          productBlockMap={productBlockMap}
-          showSelectedProducts={blocks.length > 0}
-          selectedBlockIndex1={activeBlockIndex + 1}
-          selectedInBlock={activeBlock?.products_cache ?? []}
-          maxProductsPerBlock={maxProducts}
-          onRemoveFromBlock={(pid) => {
-            if (activeBlock) removeProductFromBlock(activeBlock.id, pid);
-          }}
-          onReorderInBlock={(from, to) => {
-            if (activeBlock) reorderProductsInBlock(activeBlock.id, from, to);
-          }}
-          onClearBlockProducts={() => {
-            if (activeBlock) clearBlockProducts(activeBlock.id);
-          }}
-        />
-      </div>
+        </>
+      ) : (
+        <div className="mx-auto flex h-full min-h-0 w-full max-w-3xl flex-col px-4 py-6 md:px-8">
+          <h1 className="mb-4 text-2xl font-bold text-slate-900">Nội dung</h1>
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white">
+            {configuredListOpen ? (
+              <ConfiguredContentPanel
+                contentType={contentType}
+                selectedId={null}
+                refreshToken={configuredRefreshToken}
+                onSelect={(it) => {
+                  setConfiguredListOpen(false);
+                  void onSelectContent(it);
+                }}
+                onClose={() => setConfiguredListOpen(false)}
+                onEmpty={() => {
+                  setConfiguredListOpen(false);
+                  setConfiguredBlocksHint(false);
+                  void reloadConfig({ silent: true });
+                }}
+              />
+            ) : (
+              <ContentList
+                contentType={contentType}
+                onContentTypeChange={(t) => {
+                  setContentType(t);
+                  setPage(1);
+                }}
+                search={search}
+                onSearchChange={setSearch}
+                items={items}
+                loading={listLoading}
+                hasMore={hasMore}
+                infiniteScrollEnabled={contentListScrollEnabled}
+                onLoadMore={() => {
+                  if (!listLoading && hasMore) setPage((p) => p + 1);
+                }}
+                selectedId={null}
+                onSelect={(it) => void onSelectContent(it)}
+                showConfiguredLink={hasConfiguredBlocks}
+                onViewAllConfigured={() => setConfiguredListOpen(true)}
+              />
+            )}
+          </div>
+        </div>
+      )}
 
       <ConfirmDialog
         open={confirm != null}
