@@ -1,9 +1,64 @@
-import { formatBlockHistoryMessage } from '../../shared/lib/blockHistoryDiff.js';
+import { SETTING_CHANGED_TYPE, BlockSettingField } from '../../shared/constants/history.js';
 import type { BlockHistoryEvent } from '../../shared/lib/blockHistoryDiff.js';
-import { normalizeHaravanImageUrl } from '../../shared/lib/haravanImageUrl.js';
+import type { HistoryCursor } from '../../shared/lib/historyCursor.js';
 import { logger } from '../lib/logger.js';
-import type { ProductHistoryChange, WidgetBlockHistoryItem, WidgetContentType } from '../../shared/types/widget.js';
+import type {
+  BlockSettingChange,
+  BlockSettingValue,
+  ProductHistoryChange,
+  WidgetBlockHistoryAction,
+  WidgetContentType,
+} from '../../shared/types/widget.js';
 import { getSupabaseAdmin } from './client.js';
+
+export interface HistoryRecord {
+  id: string;
+  content_type: WidgetContentType;
+  content_id: string;
+  content_blog_id: string | null;
+  content_title: string;
+  action: WidgetBlockHistoryAction;
+  block_index: number;
+  block_label: string;
+  actor_sub: string | null;
+  actor_name: string | null;
+  actor_email: string | null;
+  product_changes: ProductHistoryChange[];
+  setting_changes: BlockSettingChange[];
+  created_at: string;
+}
+
+export interface HistoryActorRecord {
+  actor_sub: string | null;
+  actor_name: string | null;
+  actor_email: string | null;
+}
+
+export type HistoryUserFilter =
+  | { kind: 'sub'; sub: string }
+  | { kind: 'email'; email: string }
+  | { kind: 'unknown' };
+
+export interface HistoryPageQuery {
+  contentType?: WidgetContentType;
+  user?: HistoryUserFilter;
+  since?: string;
+  cursor?: HistoryCursor;
+  limit: number;
+}
+
+const BASE_COLUMNS =
+  'id, content_type, content_id, content_title, action, block_index, block_label, actor_name, actor_email, detail, created_at';
+const ACTOR_SUB_COLUMNS = 'actor_sub, content_blog_id';
+const SETTING_FIELDS: readonly string[] = Object.values(BlockSettingField);
+
+const OPTIONAL_INSERT_COLUMNS = ['actor_sub', 'content_blog_id', 'actor_name', 'actor_email', 'detail'] as const;
+
+function textOrNull(value: unknown): string | null {
+  if (value == null) return null;
+  const text = String(value);
+  return text === '' ? null : text;
+}
 
 function parseProductChanges(raw: unknown): ProductHistoryChange[] {
   if (!Array.isArray(raw)) return [];
@@ -25,35 +80,63 @@ function parseProductChanges(raw: unknown): ProductHistoryChange[] {
   return out;
 }
 
-function mapRow(r: Record<string, unknown>): WidgetBlockHistoryItem {
-  const contentTitle = String(r.content_title ?? '');
-  const action = r.action as WidgetBlockHistoryItem['action'];
-  const blockLabel = String(r.block_label ?? '');
-  const actorName = r.actor_name == null || r.actor_name === '' ? null : String(r.actor_name);
-  const actorEmail = r.actor_email == null || r.actor_email === '' ? null : String(r.actor_email);
+function settingValueOrNull(value: unknown): BlockSettingValue {
+  return typeof value === 'string' || typeof value === 'number' ? value : null;
+}
+
+export function parseSettingChanges(raw: unknown): BlockSettingChange[] {
+  if (!Array.isArray(raw)) return [];
+  const out: BlockSettingChange[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const o = item as Record<string, unknown>;
+    if (o.type !== SETTING_CHANGED_TYPE) continue;
+    const field = String(o.field ?? '');
+    if (!SETTING_FIELDS.includes(field)) continue;
+    out.push({
+      type: SETTING_CHANGED_TYPE,
+      field: field as BlockSettingChange['field'],
+      from: settingValueOrNull(o.from),
+      to: settingValueOrNull(o.to),
+    });
+  }
+  return out;
+}
+
+function mapRecord(r: Record<string, unknown>): HistoryRecord {
   return {
     id: String(r.id),
     content_type: r.content_type as WidgetContentType,
     content_id: String(r.content_id),
-    content_title: contentTitle,
-    action,
+    content_blog_id: textOrNull(r.content_blog_id),
+    content_title: String(r.content_title ?? ''),
+    action: r.action as WidgetBlockHistoryAction,
     block_index: Number(r.block_index),
-    block_label: blockLabel,
-    message: formatBlockHistoryMessage(contentTitle, action, blockLabel),
-    content_thumbnail: normalizeHaravanImageUrl(
-      r.content_thumbnail == null || r.content_thumbnail === '' ? null : String(r.content_thumbnail),
-    ),
-    actor_name: actorName,
-    actor_email: actorEmail,
+    block_label: String(r.block_label ?? ''),
+    actor_sub: textOrNull(r.actor_sub),
+    actor_name: textOrNull(r.actor_name),
+    actor_email: textOrNull(r.actor_email),
     product_changes: parseProductChanges(r.detail),
+    setting_changes: parseSettingChanges(r.detail),
     created_at: String(r.created_at),
   };
 }
 
-function isMissingColumnError(error: { code?: string; message?: string } | null, pattern: RegExp): boolean {
+interface DbError {
+  code?: string;
+  message?: string;
+}
+
+function isMissingColumnError(error: DbError | null | undefined): boolean {
   if (!error) return false;
-  const msg = String(error.message ?? '');
-  return error.code === 'PGRST204' || error.code === '42703' || pattern.test(msg);
+  return error.code === 'PGRST204' || error.code === '42703' || /column .* does not exist/i.test(String(error.message ?? ''));
+}
+
+function missingColumnToDrop(error: DbError, columns: readonly string[]): string | null {
+  const message = String(error.message ?? '');
+  const named = columns.find((column) => message.includes(column));
+  if (named) return named;
+  return columns[0] ?? null;
 }
 
 export async function insertBlockHistoryEvents(
@@ -61,8 +144,9 @@ export async function insertBlockHistoryEvents(
   args: {
     content_type: WidgetContentType;
     content_id: string;
+    content_blog_id?: string | null;
     content_title: string;
-    content_thumbnail?: string | null;
+    actor_sub?: string | null;
     actor_name?: string | null;
     actor_email?: string | null;
     events: BlockHistoryEvent[];
@@ -71,86 +155,156 @@ export async function insertBlockHistoryEvents(
   if (!args.events.length) return;
   const admin = getSupabaseAdmin();
   const now = new Date().toISOString();
-  const contentThumb = normalizeHaravanImageUrl(args.content_thumbnail);
-  const actorName = args.actor_name?.trim() || null;
-  const actorEmail = args.actor_email?.trim() || null;
 
-  const baseRows = args.events.map((ev) => ({
+  let rows: Record<string, unknown>[] = args.events.map((ev) => ({
     org_id: orgId,
     content_type: args.content_type,
     content_id: args.content_id,
+    content_blog_id: args.content_blog_id?.trim() || null,
     content_title: args.content_title.trim() || 'Nội dung',
     action: ev.action,
     block_index: ev.block_index,
     block_label: ev.block_label,
-    content_thumbnail: contentThumb,
-    actor_name: actorName,
-    actor_email: actorEmail,
-    detail: ev.product_changes ?? [],
+    actor_sub: args.actor_sub?.trim() || null,
+    actor_name: args.actor_name?.trim() || null,
+    actor_email: args.actor_email?.trim() || null,
+    detail: [...ev.product_changes, ...ev.setting_changes],
     created_at: now,
   }));
 
-  let rows: Record<string, unknown>[] = baseRows;
+  const droppable: string[] = [...OPTIONAL_INSERT_COLUMNS];
+  const dropped: string[] = [];
   let { error } = await admin.from('widget_block_history').insert(rows);
 
-  const strip = (keys: string[]) => {
+  while (error && isMissingColumnError(error) && droppable.length) {
+    const column = missingColumnToDrop(error, droppable);
+    if (!column) break;
+    droppable.splice(droppable.indexOf(column), 1);
+    dropped.push(column);
     rows = rows.map((row) => {
       const next = { ...row };
-      for (const k of keys) delete next[k];
+      delete next[column];
       return next;
     });
-  };
-
-  if (isMissingColumnError(error, /content_thumbnail/i)) {
-    strip(['content_thumbnail']);
     ({ error } = await admin.from('widget_block_history').insert(rows));
-    if (!error) {
-      logger.warn('block-history: thiếu cột content_thumbnail — chạy migration thumbnail. Lịch sử lưu không có ảnh.', {
-        org_id: orgId,
-      });
-    }
-  }
-
-  if (isMissingColumnError(error, /actor_name|actor_email|detail/i)) {
-    strip(['actor_name', 'actor_email', 'detail']);
-    ({ error } = await admin.from('widget_block_history').insert(rows));
-    if (!error) {
-      logger.warn('block-history: thiếu cột actor/detail — chạy sql/widget_block_history_detail.sql. Lịch sử không có chi tiết SP.', {
-        org_id: orgId,
-      });
-    }
   }
 
   if (error) {
     const msg = [error.message, error.code, error.details, error.hint].filter(Boolean).join(' | ');
     throw new Error(`widget_block_history insert failed: ${msg}`);
   }
+  if (dropped.length) {
+    logger.warn('block-history: thiếu cột trong DB, chạy migration widget_block_history_actor_blog.sql', {
+      org_id: orgId,
+      missing_columns: dropped.join(','),
+    });
+  }
 }
 
-export async function listBlockHistory(
-  orgId: string,
-  opts: { limit: number; offset: number },
-): Promise<{ items: WidgetBlockHistoryItem[]; total: number }> {
-  const admin = getSupabaseAdmin();
-  const limit = Math.min(100, Math.max(1, opts.limit | 0));
-  const offset = Math.max(0, opts.offset | 0);
-
-  const { count, error: countErr } = await admin
-    .from('widget_block_history')
-    .select('id', { count: 'exact', head: true })
-    .eq('org_id', orgId);
-  if (countErr) throw countErr;
-
-  const { data, error } = await admin
-    .from('widget_block_history')
-    .select('*')
-    .eq('org_id', orgId)
+function buildPageQuery(orgId: string, query: HistoryPageQuery, withActorSub: boolean) {
+  const columns = withActorSub ? `${BASE_COLUMNS}, ${ACTOR_SUB_COLUMNS}` : BASE_COLUMNS;
+  let builder = getSupabaseAdmin().from('widget_block_history').select(columns).eq('org_id', orgId);
+  if (query.contentType) builder = builder.eq('content_type', query.contentType);
+  if (query.since) builder = builder.gte('created_at', query.since);
+  if (query.user) {
+    switch (query.user.kind) {
+      case 'sub':
+        builder = builder.eq('actor_sub', query.user.sub);
+        break;
+      case 'email':
+        builder = builder.eq('actor_email', query.user.email);
+        if (withActorSub) builder = builder.is('actor_sub', null);
+        break;
+      case 'unknown':
+        builder = builder.is('actor_email', null);
+        if (withActorSub) builder = builder.is('actor_sub', null);
+        break;
+      default: {
+        const unhandled: never = query.user;
+        return unhandled;
+      }
+    }
+  }
+  if (query.cursor) {
+    const { createdAt, id } = query.cursor;
+    builder = builder.or(`created_at.lt.${createdAt},and(created_at.eq.${createdAt},id.lt.${id})`);
+  }
+  return builder
     .order('created_at', { ascending: false })
-    .range(offset, offset + limit - 1);
-  if (error) throw error;
+    .order('id', { ascending: false })
+    .limit(query.limit + 1);
+}
 
+export async function listHistoryPage(
+  orgId: string,
+  query: HistoryPageQuery,
+): Promise<{ records: HistoryRecord[]; hasMore: boolean }> {
+  let withActorSub = true;
+  if (query.user?.kind === 'sub') {
+    const probe = await buildPageQuery(orgId, query, true);
+    if (probe.error && isMissingColumnError(probe.error)) return { records: [], hasMore: false };
+    return toPage(probe.data, probe.error, query.limit);
+  }
+  let result = await buildPageQuery(orgId, query, withActorSub);
+  if (result.error && isMissingColumnError(result.error)) {
+    withActorSub = false;
+    result = await buildPageQuery(orgId, query, withActorSub);
+  }
+  return toPage(result.data, result.error, query.limit);
+}
+
+function toPage(
+  data: unknown,
+  error: DbError | null,
+  limit: number,
+): { records: HistoryRecord[]; hasMore: boolean } {
+  if (error) throw error;
+  const rows = (Array.isArray(data) ? data : []) as Record<string, unknown>[];
   return {
-    items: (data ?? []).map((r) => mapRow(r as Record<string, unknown>)),
-    total: count ?? 0,
+    records: rows.slice(0, limit).map(mapRecord),
+    hasMore: rows.length > limit,
   };
+}
+
+export async function listHistoryActors(orgId: string, limit: number, since?: string): Promise<HistoryActorRecord[]> {
+  const admin = getSupabaseAdmin();
+  const fetchActors = (columns: string) => {
+    const base = admin.from('widget_block_history').select(columns).eq('org_id', orgId);
+    return (since ? base.gte('created_at', since) : base).order('created_at', { ascending: false }).limit(limit);
+  };
+
+  let { data, error } = await fetchActors('actor_sub, actor_name, actor_email');
+  if (error && isMissingColumnError(error)) {
+    ({ data, error } = await fetchActors('actor_name, actor_email'));
+  }
+  if (error) throw error;
+  return ((data ?? []) as unknown as Record<string, unknown>[]).map((r) => ({
+    actor_sub: textOrNull(r.actor_sub),
+    actor_name: textOrNull(r.actor_name),
+    actor_email: textOrNull(r.actor_email),
+  }));
+}
+
+const TITLE_ROWS_PER_CONTENT = 20;
+
+export async function listLatestContentTitles(
+  orgId: string,
+  contentIds: readonly string[],
+): Promise<Map<string, string>> {
+  const titles = new Map<string, string>();
+  if (contentIds.length === 0) return titles;
+  const { data, error } = await getSupabaseAdmin()
+    .from('widget_block_history')
+    .select('content_type, content_id, content_title')
+    .eq('org_id', orgId)
+    .in('content_id', [...contentIds])
+    .order('created_at', { ascending: false })
+    .limit(contentIds.length * TITLE_ROWS_PER_CONTENT);
+  if (error) throw error;
+  for (const row of (data ?? []) as unknown as Array<Record<string, unknown>>) {
+    const key = `${String(row.content_type)}:${String(row.content_id)}`;
+    const title = String(row.content_title ?? '').trim();
+    if (title && !titles.has(key)) titles.set(key, title);
+  }
+  return titles;
 }

@@ -115,6 +115,13 @@ export async function getHaravanSessionByOrgId(orgId: string): Promise<HaravanSe
   return data as HaravanSessionRow | null;
 }
 
+export async function hasHaravanSessionForOrg(orgId: string): Promise<boolean> {
+  const admin = getSupabaseAdmin();
+  const { data, error } = await admin.from('haravan_sessions').select('id').eq('orgid', orgId).limit(1);
+  if (error) throw error;
+  return (data ?? []).length > 0;
+}
+
 export async function updateSessionShopInfo(sessionId: string, shopInfo: unknown): Promise<void> {
   const admin = getSupabaseAdmin();
   const { error } = await admin

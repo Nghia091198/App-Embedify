@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import { logger } from '../../lib/logger.js';
-import { WIDGET_DEFAULTS } from '../../../shared/lib/widgetDefaults.js';
+import { getBillingConfig } from '../../billing/config.js';
 import { handleAppSubscriptionUpdate } from './handlers/appSubscriptionUpdate.js';
 import { handleAppUninstalled } from './handlers/appUninstalled.js';
 import { handleProductDeleted } from './handlers/productDeleted.js';
@@ -10,7 +10,7 @@ export const WEBHOOK_TOPICS_ACTIVE = [
   'app/uninstalled',
   'products/update',
   'products/deleted',
-  ...(WIDGET_DEFAULTS.BILLING_ENABLED ? (['app_subscriptions/update'] as const) : []),
+  ...(getBillingConfig().enabled ? (['app_subscriptions/update'] as const) : []),
 ];
 
 export async function dispatchWebhook(topic: string, req: Request, _res: Response): Promise<void> {
@@ -25,7 +25,7 @@ export async function dispatchWebhook(topic: string, req: Request, _res: Respons
       await handleProductDeleted(req);
       return;
     case 'app_subscriptions/update':
-      if (WIDGET_DEFAULTS.BILLING_ENABLED) {
+      if (getBillingConfig().enabled) {
         await handleAppSubscriptionUpdate(req);
       }
       return;

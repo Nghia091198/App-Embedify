@@ -1,8 +1,9 @@
-import { WIDGET_DEFAULTS } from '../shared/lib/widgetDefaults.js';
+import { getBillingConfig } from './billing/config.js';
 import { pingDatabase } from './db/health.js';
 import { getHaravanAuthConfig, missingHaravanEnv } from './haravan/auth/config.js';
 import { HONO_ROUTES } from './hono/app.js';
 import { logger, loggerSettings } from './lib/logger.js';
+import { getTrackingConfig } from './widget/tracking/config.js';
 
 /**
  * Báo cáo lúc khởi động (production + `npm run dev`): đọc terminal là biết log, cấu hình Haravan, DB có sẵn sàng không.
@@ -26,5 +27,9 @@ export async function logStartupReport(mode: string): Promise<void> {
   if (db.ok) logger.info('supabase connected', { ms: db.ms });
   else logger.error('supabase connection failed', { ms: db.ms, error: db.error });
 
-  logger.info('routes ready', { hono_routes: HONO_ROUTES, billing_enabled: WIDGET_DEFAULTS.BILLING_ENABLED });
+  logger.info('routes ready', {
+    hono_routes: HONO_ROUTES,
+    billing_enabled: getBillingConfig().enabled,
+    tracking_enabled: getTrackingConfig().enabled,
+  });
 }

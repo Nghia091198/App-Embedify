@@ -16,6 +16,12 @@ describe('ApiRoute — hợp đồng bên ngoài', () => {
     expect(frame).toContain(ApiRoute.WidgetBlocks);
   });
 
+  it('widget-snippet.js trên các shop đang chạy gửi sự kiện tới đúng ApiRoute.TrackEvents', () => {
+    const snippet = fs.readFileSync(path.join(PUBLIC_DIR, 'widget-snippet.js'), 'utf8');
+    expect(ApiRoute.TrackEvents).toBe('/api/t/events');
+    expect(snippet).toContain(`'${ApiRoute.TrackEvents}'`);
+  });
+
   it('không có 2 hằng số trỏ cùng một path', () => {
     const paths = Object.values(ApiRoute);
     expect(new Set(paths).size).toBe(paths.length);
@@ -24,13 +30,13 @@ describe('ApiRoute — hợp đồng bên ngoài', () => {
 
 describe('buildApiPath', () => {
   it('điền và encode tham số', () => {
-    expect(buildApiPath(ApiRoute.AdminBlocksOfContent, { contentType: 'article', contentId: '12/3' })).toBe(
-      '/api/admin/blocks/article/12%2F3',
+    expect(buildApiPath(ApiRoute.AdminContentBlocks, { type: 'article', id: '12/3' })).toBe(
+      '/api/admin/contents/article/12%2F3/blocks',
     );
   });
 
   it('thiếu tham số → lỗi ngay, không tạo path sai', () => {
-    expect(() => buildApiPath(ApiRoute.AdminBlocksOfContent, { contentType: 'page' })).toThrow('contentId');
+    expect(() => buildApiPath(ApiRoute.AdminContentBlocks, { type: 'page' })).toThrow('id');
   });
 
   it('route không có tham số → giữ nguyên', () => {

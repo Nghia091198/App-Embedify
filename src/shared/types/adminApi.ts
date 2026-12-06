@@ -1,7 +1,11 @@
+import type { ContentBlockStatus } from '../constants/contentStatus.js';
+import type { PlanId, PlanStatus } from '../constants/plans.js';
+import type { PlanLimits } from './plan.js';
+import type { SuggestionBasis } from '../constants/suggestions.js';
 import type {
   AdminConfiguredContentItem,
+  AdminContentListItem,
   ProductSnapshot,
-  WidgetBlockHistoryItem,
   WidgetBlockRow,
   WidgetConfigParsed,
   WidgetContentType,
@@ -28,15 +32,26 @@ export interface AdminConfigResponse {
   configured_blocks?: Partial<Record<WidgetContentType, boolean>>;
 }
 
-/** GET /api/admin/block-history?limit&offset */
-export interface AdminBlockHistoryPage {
-  items?: WidgetBlockHistoryItem[];
-  total?: number;
-  limit?: number;
-  offset?: number;
-  /** Email người vận hành shop (hiển thị "ai đã sửa"). `shop_email` là tên cũ, cùng giá trị. */
-  operator_email?: string | null;
-  shop_email?: string | null;
+export interface AdminContentListQuery {
+  q: string;
+  status?: ContentBlockStatus;
+  page: number;
+  pageSize: number;
+}
+
+export interface AdminContentRow extends AdminContentListItem {
+  block_count: number;
+  product_count: number;
+  out_of_stock_count: number;
+}
+
+export interface AdminContentListResponse {
+  items: AdminContentRow[];
+  page: number;
+  page_size: number;
+  has_more: boolean;
+  truncated: boolean;
+  scanned: number;
 }
 
 /** GET /api/admin/contents-with-blocks — nội dung đã có block trong app. */
@@ -58,7 +73,7 @@ export interface AdminContentDetail {
   blog_handle?: string;
 }
 
-/** GET /api/admin/blocks/:type/:id */
+/** GET /api/admin/contents/:type/:id/blocks */
 export interface AdminBlocksResponse {
   blocks: WidgetBlockRow[];
   /** DB không có block nhưng body_html trên Haravan vẫn còn mã widget. */
@@ -70,7 +85,7 @@ export interface AdminProductSnapshotsResponse {
   snapshots?: ProductSnapshot[];
 }
 
-/** Một block trong body POST /api/admin/blocks (chỉ field client gửi; products_cache do server tự lấy). */
+/** Một block trong body PUT /api/admin/contents/:type/:id/blocks (chỉ field client gửi; products_cache do server tự lấy). */
 export interface SaveBlockInput {
   block_index: number;
   title: string | null;
@@ -84,13 +99,10 @@ export interface SaveBlockInput {
   product_ids: string[];
 }
 
-/** POST /api/admin/blocks */
+/** PUT /api/admin/contents/:type/:id/blocks?blog_id */
 export interface SaveBlocksRequest {
-  content_type: WidgetContentType;
-  content_id: string;
   content_title: string;
-  content_thumbnail?: string;
-  blog_id?: string;
+  touch_haravan?: boolean;
   blocks: SaveBlockInput[];
 }
 
@@ -105,4 +117,34 @@ export interface SaveBlocksResponse {
     app_origin_source: 'env' | 'request' | 'none';
     app_origin_used: string;
   };
+}
+
+export interface ContentCountsEntry {
+  total: number | null;
+  configured: number;
+}
+
+export type AdminContentCountsResponse = Record<WidgetContentType, ContentCountsEntry>;
+
+export interface SuggestedProduct {
+  product: AdminContentListItem;
+  score: number;
+  matched: string[];
+}
+
+export interface AdminContentSuggestionsResponse {
+  items: SuggestedProduct[];
+  basis: SuggestionBasis;
+}
+
+export interface AdminPlanResponse {
+  enforced: boolean;
+  plan: PlanId | null;
+  status: PlanStatus;
+  trial_started_at: string | null;
+  expires_at: string | null;
+  days_left: number | null;
+  trial_ending: boolean;
+  can_edit: boolean;
+  limits: PlanLimits | null;
 }

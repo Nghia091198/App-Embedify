@@ -1,4 +1,4 @@
-import { WIDGET_DEFAULTS } from '../../shared/lib/widgetDefaults.js';
+import { WIDGET_DEFAULTS } from '../../shared/constants/widgetDefaults.js';
 
 /** Phiên bản & liên hệ — đồng bộ `WIDGET_DEFAULTS` (single source). */
 export const APP_VERSION = WIDGET_DEFAULTS.APP_VERSION;

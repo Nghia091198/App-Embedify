@@ -120,6 +120,7 @@ export function createOmniClient(accessToken: string) {
     products: {
       list: (q?: OmniQuery) => get<HrvProduct[]>(withQuery('/com/products.json', q), 'products'),
       get: (id: Id) => get<HrvProduct>(`/com/products/${seg(id)}.json`, 'product'),
+      count: (q?: OmniQuery) => get<number>(withQuery('/com/products/count.json', q), 'count'),
     },
 
     customCollections: {
@@ -130,6 +131,7 @@ export function createOmniClient(accessToken: string) {
     pages: {
       list: (q?: OmniQuery) => get<HrvPage[]>(withQuery('/web/pages.json', q), 'pages'),
       get: (id: Id) => get<HrvPage>(`/web/pages/${seg(id)}.json`, 'page'),
+      count: (q?: OmniQuery) => get<number>(withQuery('/web/pages/count.json', q), 'count'),
     },
 
     blogs: {
@@ -141,6 +143,7 @@ export function createOmniClient(accessToken: string) {
       list: (blogId: Id, q?: OmniQuery) =>
         get<HrvArticle[]>(withQuery(`/web/blogs/${seg(blogId)}/articles.json`, q), 'articles'),
       get: (blogId: Id, id: Id) => get<HrvArticle>(`/web/blogs/${seg(blogId)}/articles/${seg(id)}.json`, 'article'),
+      count: (blogId: Id, q?: OmniQuery) => get<number>(withQuery(`/web/blogs/${seg(blogId)}/articles/count.json`, q), 'count'),
     },
 
     scriptTags: {

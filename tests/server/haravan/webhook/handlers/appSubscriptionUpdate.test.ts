@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { Request } from 'express';
 
 const mockUpsert = vi.fn().mockResolvedValue({ error: null });
@@ -10,15 +10,6 @@ vi.mock('@/server/lib/logger.js', () => ({
 
 vi.mock('@/server/db/client.js', () => ({
   getSupabaseAdmin: () => ({ from: mockFrom }),
-}));
-
-vi.mock('@/shared/lib/widgetDefaults.js', () => ({
-  WIDGET_DEFAULTS: {
-    BILLING_ENABLED: true,
-    MAX_BLOCKS_PER_CONTENT: 3,
-    MAX_PRODUCTS_PER_BLOCK: 12,
-    SHOW_HIDDEN_PRODUCTS: false,
-  },
 }));
 
 import { handleAppSubscriptionUpdate } from '@/server/haravan/webhook/handlers/appSubscriptionUpdate.js';
@@ -36,7 +27,12 @@ function makeReq(body: Record<string, unknown>, headers?: Record<string, string>
 }
 
 describe('handleAppSubscriptionUpdate', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   beforeEach(() => {
+    vi.stubEnv('BILLING_ENABLED', 'true');
     vi.clearAllMocks();
     mockFrom.mockReturnValue({ upsert: mockUpsert });
   });
@@ -135,20 +131,17 @@ describe('handleAppSubscriptionUpdate', () => {
 });
 
 describe('handleAppSubscriptionUpdate billing disabled', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   beforeEach(() => {
+    vi.stubEnv('BILLING_ENABLED', 'false');
     vi.clearAllMocks();
   });
 
   it('BILLING_ENABLED=false → không upsert', async () => {
     vi.resetModules();
-    vi.doMock('@/shared/lib/widgetDefaults.js', () => ({
-      WIDGET_DEFAULTS: {
-        BILLING_ENABLED: false,
-        MAX_BLOCKS_PER_CONTENT: 3,
-        MAX_PRODUCTS_PER_BLOCK: 12,
-        SHOW_HIDDEN_PRODUCTS: false,
-      },
-    }));
     vi.doMock('@/server/db/client.js', () => ({
       getSupabaseAdmin: () => ({ from: mockFrom }),
     }));

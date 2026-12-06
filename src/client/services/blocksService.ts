@@ -14,17 +14,27 @@ export interface GetBlocksOptions {
   fresh?: boolean;
 }
 
-export function getBlocks(content: ContentRef, { fresh = false }: GetBlocksOptions = {}) {
-  return api.get<AdminBlocksResponse>(
-    buildApiPath(ApiRoute.AdminBlocksOfContent, { contentType: content.type, contentId: content.id }),
-    {
-      query: requiresBlogId(content.type) && content.blogId ? { blog_id: content.blogId } : undefined,
-      cache: 'no-store',
-      dedupe: !fresh,
-    },
-  );
+function blocksPath(content: ContentRef): string {
+  return buildApiPath(ApiRoute.AdminContentBlocks, { type: content.type, id: content.id });
 }
 
-export function saveContentBlocks(request: SaveBlocksRequest) {
-  return api.post<SaveBlocksResponse>(ApiRoute.AdminBlocks, request);
+function blogQuery(content: ContentRef) {
+  return requiresBlogId(content.type) && content.blogId ? { blog_id: content.blogId } : undefined;
+}
+
+export function getBlocks(content: ContentRef, { fresh = false }: GetBlocksOptions = {}) {
+  return api.get<AdminBlocksResponse>(blocksPath(content), {
+    query: blogQuery(content),
+    cache: 'no-store',
+    dedupe: !fresh,
+  });
+}
+
+export interface SaveContentBlocksInput {
+  content: ContentRef;
+  body: SaveBlocksRequest;
+}
+
+export function saveContentBlocks({ content, body }: SaveContentBlocksInput) {
+  return api.put<SaveBlocksResponse>(blocksPath(content), body, { query: blogQuery(content) });
 }

@@ -1,7 +1,7 @@
 import type { Request } from 'express';
 import { logger } from '../../../lib/logger.js';
 import { getSupabaseAdmin } from '../../../db/client.js';
-import { WIDGET_DEFAULTS } from '../../../../shared/lib/widgetDefaults.js';
+import { getBillingConfig } from '../../../billing/config.js';
 import type { HaravanSubscriptionWebhook, NormalizedSubscription } from '../../types/index.js';
 import { parseWebhookOrgIdFromRequest } from '../parseWebhookOrgId.js';
 
@@ -35,7 +35,7 @@ export async function handleAppSubscriptionUpdate(req: Request): Promise<void> {
     status: payload.status,
     plan: payload.name,
     price: payload.price,
-    billing_enabled: WIDGET_DEFAULTS.BILLING_ENABLED,
+    billing_enabled: getBillingConfig().enabled,
   });
 
   if (!orgId) {
@@ -43,7 +43,7 @@ export async function handleAppSubscriptionUpdate(req: Request): Promise<void> {
     return;
   }
 
-  if (!WIDGET_DEFAULTS.BILLING_ENABLED) {
+  if (!getBillingConfig().enabled) {
     logger.info('app_subscription: billing not enabled, skipping', { org_id: orgId });
     return;
   }

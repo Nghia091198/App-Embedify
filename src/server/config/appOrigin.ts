@@ -18,14 +18,19 @@ export function parseTrustedAppOrigin(raw: string | undefined | null): string | 
   return parsed.origin;
 }
 
-/** URL public lấy từ request — đọc `x-forwarded-*` vì production chạy sau proxy HTTPS (req.protocol sẽ là http). */
-function inferOriginFromRequest(req: Request): string {
-  const host = req.get('x-forwarded-host')?.split(',')[0]?.trim() || req.get('host') || '';
-  if (!host) return '';
-  const forwardedProto = req.get('x-forwarded-proto')?.split(',')[0]?.trim();
-  const proto =
-    forwardedProto === 'http' || forwardedProto === 'https' ? forwardedProto : req.protocol === 'https' ? 'https' : 'http';
-  return `${proto}://${host}`;
+export interface RequestOriginInput {
+  host?: string;
+  forwardedHost?: string;
+  forwardedProto?: string;
+  protocol: 'http' | 'https';
+}
+
+/** URL public lấy từ request — đọc `x-forwarded-*` vì production chạy sau proxy HTTPS (protocol của kết nối sẽ là http). */
+function inferOriginFromRequest({ host, forwardedHost, forwardedProto, protocol }: RequestOriginInput): string {
+  const resolvedHost = forwardedHost?.split(',')[0]?.trim() || host || '';
+  if (!resolvedHost) return '';
+  const proto = forwardedProto?.split(',')[0]?.trim();
+  return `${proto === 'http' || proto === 'https' ? proto : protocol}://${resolvedHost}`;
 }
 
 export type AppOriginSource = 'env' | 'request' | 'none';
@@ -40,10 +45,19 @@ export interface ResolvedAppOrigin {
  * Origin của app để nhúng vào shop (iframe widget-frame.html, ScriptTag widget-snippet.js):
  * ưu tiên `APP_ORIGIN`, chưa set thì suy từ request.
  */
-export function resolveAppOrigin(req: Request): ResolvedAppOrigin {
+export function resolveAppOriginFrom(input: RequestOriginInput): ResolvedAppOrigin {
   const fromEnv = process.env.APP_ORIGIN?.trim() ?? '';
   if (fromEnv) return { origin: fromEnv.replace(/\/$/, ''), source: 'env' };
-  const inferred = inferOriginFromRequest(req);
+  const inferred = inferOriginFromRequest(input);
   if (inferred) return { origin: inferred, source: 'request' };
   return { origin: '', source: 'none' };
+}
+
+export function resolveAppOrigin(req: Request): ResolvedAppOrigin {
+  return resolveAppOriginFrom({
+    host: req.get('host'),
+    forwardedHost: req.get('x-forwarded-host'),
+    forwardedProto: req.get('x-forwarded-proto'),
+    protocol: req.protocol === 'https' ? 'https' : 'http',
+  });
 }

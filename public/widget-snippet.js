@@ -115,7 +115,7 @@
         document.head.appendChild(st);
     })();
 
-    var WG_VERSION = 'v39-theme-sync';
+    var WG_VERSION = 'v41-tracking';
     try { console.warn('[wg] snippet loaded', WG_VERSION); } catch (e) {}
 
     function wgIsHaravanAdminContext() {
@@ -667,7 +667,7 @@
     function wgApplyIframeLayout(iframe, heightPx) {
         var h = Math.max(48, Number(heightPx) | 0);
         iframe.style.cssText =
-            'width:100%;max-width:100%;border:0;display:block;overflow:hidden;' +
+            'width:100%;max-width:100%;border:0;display:block;overflow:hidden;margin:16px 0;' +
             'opacity:1;transition:height 0.18s ease,opacity 0.12s ease;';
         iframe.style.height = h + 'px';
         iframe.dataset.wgPending = '0';
@@ -878,7 +878,8 @@
         wgScheduleInjectFromDom();
     }
 
-    function wgMountThemeBlock(ph, blockEl) {
+    function wgMountThemeBlock(ph, blockEl, cfg, decl) {
+        wgTrackRegisterThemeBlock(blockEl, cfg, decl);
         var anchor = (ph.closest && ph.closest('.wg-widget-embed')) || ph;
         if (!anchor.parentNode) return;
         anchor.parentNode.insertBefore(blockEl, anchor);
@@ -912,6 +913,7 @@
                 var ids = [];
                 jobs.forEach(function(job, idx) {
                     var payload = payloads[idx];
+                    if (payload && payload.config) wgTrackSetEnabled(payload.config.tracking_enabled);
                     var mode = payload && payload.config && payload.config.theme_render_mode;
                     var blockIndex = Number(job.cfg.blockIndex);
                     var block = payload && Array.isArray(payload.blocks)
@@ -937,7 +939,7 @@
                             wgThemeFallbackToIframe(entry.job.ph);
                             return;
                         }
-                        wgMountThemeBlock(entry.job.ph, wgBuildThemeBlock(entry.block, cards));
+                        wgMountThemeBlock(entry.job.ph, wgBuildThemeBlock(entry.block, cards), entry.job.cfg, decl);
                     });
                 });
             })
@@ -1030,6 +1032,634 @@
         try { source.postMessage(payload, '*'); } catch (e) {}
     }
 
+    var WG_TRACK_PATH = '/api/t/events';
+    var WG_TRACK_BATCH_MAX = 20;
+    var WG_TRACK_FLUSH_MS = 1500;
+    var WG_TRACK_CLICK_DEDUPE_MS = 1000;
+    var WG_TRACK_INTENT_MS = 10000;
+    var WG_TRACK_INTENT_VARIANT_MS = 60000;
+    var WG_TRACK_INTENT_MAX = 20;
+    var WG_TRACK_VISITOR_KEY = 'wg_vid';
+    var WG_TRACK_PRODUCT_RE = /^\d{1,20}$/;
+    var WG_TRACK_VARIANT_RE = /^\d{6,20}$/;
+    var WG_TRACK_VISITOR_RE = /^[A-Za-z0-9_-]{8,64}$/;
+    var WG_TRACK_CONTENT_TYPES = ['article', 'page', 'product'];
+    var WG_TRACK_CONTROL_SELECTOR = 'button, [role="button"], input[type="submit"], input[type="button"], add-to-cart';
+    var wgTrack = {
+        enabled: false,
+        flagKnown: false,
+        queue: [],
+        timer: 0,
+        recentClicks: {},
+        intents: [],
+        suppress: {},
+        lastCartRead: 0,
+        cartReading: false,
+        cartDirty: false,
+        cartTimer: 0,
+    };
+    var wgThemeBlockContext = typeof WeakMap === 'function' ? new WeakMap() : null;
+
+    function wgTrackSetEnabled(flag) {
+        if (flag === true || flag === false) {
+            wgTrack.enabled = flag;
+            wgTrack.flagKnown = true;
+        }
+    }
+
+    function wgTrackEligible() {
+        if (!wgTrack.enabled || WG_SKIP_STOREFRONT_INJECT) return false;
+        try { if (navigator.webdriver === true) return false; } catch (e) { return false; }
+        try { if (document.prerendering) return false; } catch (e2) {}
+        return true;
+    }
+
+    function wgTrackRandomId(length) {
+        var alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+        var out = '';
+        var bytes = null;
+        try {
+            if (window.crypto && window.crypto.getRandomValues) bytes = window.crypto.getRandomValues(new Uint8Array(length));
+        } catch (e) { bytes = null; }
+        for (var i = 0; i < length; i++) {
+            var n = bytes ? bytes[i] : Math.floor(Math.random() * 256);
+            out += alphabet.charAt(n % alphabet.length);
+        }
+        return out;
+    }
+
+    function wgTrackVisitorId() {
+        try {
+            var stored = window.localStorage.getItem(WG_TRACK_VISITOR_KEY);
+            if (stored && WG_TRACK_VISITOR_RE.test(stored)) return stored;
+            var created = wgTrackRandomId(22);
+            window.localStorage.setItem(WG_TRACK_VISITOR_KEY, created);
+            return window.localStorage.getItem(WG_TRACK_VISITOR_KEY) === created ? created : '';
+        } catch (e) {
+            return '';
+        }
+    }
+
+    function wgTrackRecord(ctx, ev) {
+        try {
+            if (!ctx || !ev) return '';
+            if (!(ev.assisted ? wgTrackPendingActive() : wgTrackEligible())) return '';
+            if (!/^https?:\/\//.test(String(ctx.app || ''))) return '';
+            var productId = String(ev.productId || '');
+            if (!WG_TRACK_PRODUCT_RE.test(productId)) return '';
+            var visitorId = wgTrackVisitorId();
+            if (!visitorId) return '';
+            var item = {
+                event_id: ev.eventId || wgTrackRandomId(24),
+                type: ev.type,
+                org_id: String(ctx.org),
+                content_type: String(ctx.ct),
+                content_id: String(ctx.cid),
+                block_index: Number(ctx.blockIndex) || 0,
+                product_id: productId,
+                visitor_id: visitorId,
+                render_mode: ctx.renderMode,
+                source: ev.source || 'block',
+                method: ev.method || 'direct',
+                occurred_at: Date.now(),
+            };
+            if (ev.variantId && WG_TRACK_VARIANT_RE.test(String(ev.variantId))) item.variant_id = String(ev.variantId);
+            var qty = Number(ev.quantity);
+            if (qty > 0 && qty % 1 === 0 && qty <= 999) item.quantity = qty;
+            if (ctx.themeFamily) item.theme_family = String(ctx.themeFamily).slice(0, 40);
+            wgTrack.queue.push({ app: String(ctx.app).replace(/\/$/, ''), payload: item });
+            if (ev.flushNow || wgTrack.queue.length >= WG_TRACK_BATCH_MAX) wgTrackFlush();
+            else if (!wgTrack.timer) wgTrack.timer = setTimeout(wgTrackFlush, WG_TRACK_FLUSH_MS);
+            return item.event_id;
+        } catch (e) {
+            return '';
+        }
+    }
+    function wgTrackSend(app, events) {
+        try {
+            var url = app + WG_TRACK_PATH;
+            var body = JSON.stringify({ events: events });
+            if (navigator.sendBeacon && navigator.sendBeacon(url, body)) return;
+            if (typeof fetch === 'function') {
+                fetch(url, {
+                    method: 'POST',
+                    body: body,
+                    keepalive: true,
+                    credentials: 'omit',
+                    headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
+                }).catch(function() {});
+            }
+        } catch (e) {}
+    }
+
+    function wgTrackFlush() {
+        try {
+            if (wgTrack.timer) { clearTimeout(wgTrack.timer); wgTrack.timer = 0; }
+            var queue = wgTrack.queue;
+            wgTrack.queue = [];
+            var byApp = {};
+            queue.forEach(function(entry) {
+                (byApp[entry.app] = byApp[entry.app] || []).push(entry.payload);
+            });
+            Object.keys(byApp).forEach(function(app) {
+                var list = byApp[app];
+                for (var i = 0; i < list.length; i += WG_TRACK_BATCH_MAX) wgTrackSend(app, list.slice(i, i + WG_TRACK_BATCH_MAX));
+            });
+        } catch (e) {}
+    }
+
+    function wgTrackProductClick(ctx, productId, extra) {
+        try {
+            if (!ctx || !wgTrackEligible()) return;
+            var now = Date.now();
+            var key = [ctx.org, ctx.ct, ctx.cid, ctx.blockIndex, productId].join('|');
+            var last = wgTrack.recentClicks[key];
+            if (last && now - last < WG_TRACK_CLICK_DEDUPE_MS) return;
+            wgTrack.recentClicks[key] = now;
+            Object.keys(wgTrack.recentClicks).forEach(function(k) {
+                if (now - wgTrack.recentClicks[k] > 5 * WG_TRACK_CLICK_DEDUPE_MS) delete wgTrack.recentClicks[k];
+            });
+            var clickId = wgTrackRecord(ctx, { type: 'product_click', productId: productId, source: 'block', method: 'direct', flushNow: true });
+            if (clickId) wgTrackAddPending(ctx, productId, clickId, extra);
+        } catch (e) {}
+    }
+
+    function wgTrackAtcDirect(ctx, info) {
+        if (wgTrackEligible() && info.productId) wgTrackPendingDrop(String(info.productId));
+        wgTrackRecord(ctx, {
+            type: 'atc_direct',
+            productId: info.productId,
+            variantId: info.variantId,
+            quantity: info.quantity,
+            source: info.source || 'block',
+            method: 'direct',
+            flushNow: !!info.flushNow,
+        });
+    }
+
+    function wgTrackFrameContext(source, origin) {
+        try {
+            if (!source) return null;
+            var fr = findSourceIframe(source);
+            var src = fr && fr.getAttribute('src');
+            if (!src || src.indexOf('widget-frame.html') === -1) return null;
+            var u = new URL(src, location.href);
+            if (origin && origin !== u.origin) return null;
+            var org = u.searchParams.get('org') || '';
+            var ct = u.searchParams.get('ct') || '';
+            var cid = u.searchParams.get('cid') || '';
+            var bi = u.searchParams.get('bi') || '0';
+            if (!/^\d{1,20}$/.test(org) || WG_TRACK_CONTENT_TYPES.indexOf(ct) === -1 || !cid || !/^\d{1,3}$/.test(bi)) return null;
+            return { app: u.origin, org: org, ct: ct, cid: cid, blockIndex: bi, renderMode: 'iframe', themeFamily: '' };
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function wgTrackRegisterThemeBlock(blockEl, cfg, decl) {
+        try {
+            if (!wgThemeBlockContext || !blockEl || !cfg) return;
+            wgThemeBlockContext.set(blockEl, {
+                app: String(cfg.app || ''),
+                org: String(cfg.org || ''),
+                ct: String(cfg.ct || ''),
+                cid: String(cfg.cid || ''),
+                blockIndex: String(cfg.blockIndex || '0'),
+                renderMode: 'theme',
+                themeFamily: decl && decl.family ? String(decl.family) : '',
+            });
+        } catch (e) {}
+    }
+
+    function wgTrackOnFrameNavigate(e, d) {
+        try {
+            var ctx = wgTrackFrameContext(e.source, e.origin);
+            if (ctx) {
+                wgTrackProductClick(ctx, String(d.productId || ''), {
+                    handle: wgTrackHandleOfUrl(d.url),
+                    variantIds: d.variantIds,
+                });
+            }
+        } catch (err) {}
+    }
+
+    function wgTrackIsProductHref(href) {
+        try {
+            return /^\/products\/[^\/]+/.test(new URL(String(href || ''), location.href).pathname);
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function wgTrackCollectVariantIds(cell) {
+        var ids = [];
+        function add(value) {
+            var s = String(value == null ? '' : value).trim();
+            if (WG_TRACK_VARIANT_RE.test(s) && ids.indexOf(s) === -1) ids.push(s);
+        }
+        function each(selector, fn) {
+            var list = cell.querySelectorAll(selector);
+            for (var i = 0; i < list.length; i++) fn(list[i]);
+        }
+        function addList(value) {
+            var parts = String(value == null ? '' : value).split(',');
+            for (var p = 0; p < parts.length; p++) add(parts[p]);
+        }
+        add(cell.getAttribute('data-variant-id'));
+        addList(cell.getAttribute('data-variant-ids'));
+        each('[data-variant-id]', function(el) { add(el.getAttribute('data-variant-id')); });
+        each('[data-variant-ids]', function(el) { addList(el.getAttribute('data-variant-ids')); });
+        each('input[name="id"]', function(el) { add(el.value || el.getAttribute('value')); });
+        each('select[name="id"] option[value], select[name*="variant" i] option[value]', function(el) { add(el.getAttribute('value')); });
+        each('add-to-cart', function(el) {
+            for (var i = 0; i < el.attributes.length; i++) {
+                if (/variant/i.test(el.attributes[i].name)) add(el.attributes[i].value);
+            }
+        });
+        return ids;
+    }
+
+    function wgTrackPruneIntents(now) {
+        wgTrack.intents = wgTrack.intents.filter(function(it) { return now - it.at <= it.windowMs; });
+    }
+
+    function wgTrackAddIntent(ctx, productId, variantIds) {
+        var now = Date.now();
+        wgTrackPruneIntents(now);
+        wgTrack.intents.push({
+            ctx: ctx,
+            pid: productId,
+            variantIds: variantIds,
+            at: now,
+            windowMs: variantIds.length ? WG_TRACK_INTENT_VARIANT_MS : WG_TRACK_INTENT_MS,
+        });
+        while (wgTrack.intents.length > WG_TRACK_INTENT_MAX) wgTrack.intents.shift();
+    }
+
+    function wgTrackOnThemeClick(e) {
+        try {
+            if (!e.isTrusted || !wgTrackEligible()) return;
+            if (e.type === 'auxclick' && e.button !== 1) return;
+            var t = e.target;
+            if (!t || !t.closest) return;
+            var cell = t.closest('[' + WG_THEME_CARD_ATTR + ']');
+            var block = cell && cell.closest('.emb-theme-block');
+            var ctx = block && wgThemeBlockContext ? wgThemeBlockContext.get(block) : null;
+            if (!ctx) return;
+            var productId = String(cell.getAttribute(WG_THEME_CARD_ATTR) || '');
+            if (!WG_TRACK_PRODUCT_RE.test(productId)) return;
+            var control = t.closest(WG_TRACK_CONTROL_SELECTOR);
+            if (control && control.closest('[' + WG_THEME_CARD_ATTR + ']') === cell) {
+                if (e.type === 'click') {
+                    wgTrackSuppress(productId);
+                    wgTrackAddIntent(ctx, productId, wgTrackCollectVariantIds(cell));
+                }
+                return;
+            }
+            var link = t.closest('a[href]');
+            if (link && link.closest('[' + WG_THEME_CARD_ATTR + ']') === cell && wgTrackIsProductHref(link.getAttribute('href'))) {
+                wgTrackProductClick(ctx, productId, {
+                    handle: wgTrackHandleOfUrl(link.getAttribute('href')),
+                    variantIds: wgTrackCollectVariantIds(cell),
+                });
+            }
+        } catch (err) {}
+    }
+
+    function wgTrackParseCartAdded(detail) {
+        var out = { variantIds: [], quantity: 0, quantityByVariant: {} };
+        function cleanId(value) {
+            var s = String(value == null ? '' : value).trim();
+            return WG_TRACK_VARIANT_RE.test(s) ? s : '';
+        }
+        function readLine(o, allowPlainId) {
+            if (!o || typeof o !== 'object') return;
+            var id = cleanId(o.variantId) || cleanId(o.variant_id) || (allowPlainId ? cleanId(o.id) : '');
+            var q = Number(o.quantity);
+            var validQuantity = q > 0 && q % 1 === 0 && q <= 999;
+            if (id && out.variantIds.indexOf(id) === -1) out.variantIds.push(id);
+            if (id && validQuantity) out.quantityByVariant[id] = q;
+            if (!out.quantity && validQuantity) out.quantity = q;
+        }
+        if (detail && typeof detail === 'object') {
+            readLine(detail, false);
+            readLine(detail.item, true);
+            if (Array.isArray(detail.items)) {
+                for (var i = 0; i < detail.items.length; i++) readLine(detail.items[i], true);
+            }
+        }
+        return out;
+    }
+
+    function wgTrackFirstCommon(a, b) {
+        for (var i = 0; i < a.length; i++) {
+            if (b.indexOf(a[i]) !== -1) return a[i];
+        }
+        return '';
+    }
+
+    var WG_TRACK_PENDING_KEY = 'wg_pending';
+    var WG_TRACK_PENDING_TTL_MS = 24 * 60 * 60 * 1000;
+    var WG_TRACK_PENDING_MAX = 20;
+    var WG_TRACK_CART_GAP_MS = 2000;
+    var WG_TRACK_FORM_DELAY_MS = 1500;
+    var WG_TRACK_SUPPRESS_MS = 15000;
+    var WG_TRACK_VARIANTS_MAX = 50;
+    var WG_TRACK_ASSISTED_SUFFIX = ':a';
+    var WG_TRACK_CLICK_ID_RE = /^[A-Za-z0-9_-]{8,40}$/;
+    var WG_TRACK_PRODUCT_PATH_RE = /\/products\/([^\/?#]+)/;
+
+    function wgTrackPendingActive() {
+        if (WG_SKIP_STOREFRONT_INJECT) return false;
+        if (wgTrack.flagKnown && !wgTrack.enabled) return false;
+        try { if (navigator.webdriver === true) return false; } catch (e) { return false; }
+        try { if (document.prerendering) return false; } catch (e2) {}
+        return true;
+    }
+
+    function wgTrackCleanVariantIds(list) {
+        var out = [];
+        if (!Array.isArray(list)) return out;
+        for (var i = 0; i < list.length && out.length < WG_TRACK_VARIANTS_MAX; i++) {
+            var s = String(list[i] == null ? '' : list[i]).trim();
+            if (WG_TRACK_VARIANT_RE.test(s) && out.indexOf(s) === -1) out.push(s);
+        }
+        return out;
+    }
+
+    function wgTrackHandleOfUrl(href) {
+        try {
+            var u = new URL(String(href || ''), location.href);
+            if (u.origin !== location.origin) return '';
+            var m = WG_TRACK_PRODUCT_PATH_RE.exec(u.pathname);
+            return m ? decodeURIComponent(m[1]) : '';
+        } catch (e) {
+            return '';
+        }
+    }
+
+    function wgTrackPendingEntryOk(it, now) {
+        return !!it && typeof it === 'object'
+            && WG_TRACK_CLICK_ID_RE.test(String(it.clickId || ''))
+            && WG_TRACK_PRODUCT_RE.test(String(it.pid || ''))
+            && /^https?:\/\//.test(String(it.app || ''))
+            && /^\d{1,20}$/.test(String(it.org || ''))
+            && WG_TRACK_CONTENT_TYPES.indexOf(String(it.ct)) !== -1
+            && typeof it.clickedAt === 'number'
+            && now - it.clickedAt <= WG_TRACK_PENDING_TTL_MS
+            && Array.isArray(it.variantIds);
+    }
+
+    function wgTrackPendingSave(list) {
+        try {
+            if (list.length) window.localStorage.setItem(WG_TRACK_PENDING_KEY, JSON.stringify(list));
+            else window.localStorage.removeItem(WG_TRACK_PENDING_KEY);
+        } catch (e) {}
+    }
+
+    function wgTrackPendingLoad() {
+        try {
+            var raw = window.localStorage.getItem(WG_TRACK_PENDING_KEY);
+            if (!raw) return [];
+            var parsed = JSON.parse(raw);
+            if (!Array.isArray(parsed)) return [];
+            var now = Date.now();
+            var list = parsed.filter(function(it) { return wgTrackPendingEntryOk(it, now); });
+            if (list.length !== parsed.length) wgTrackPendingSave(list);
+            return list;
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function wgTrackAddPending(ctx, productId, clickId, extra) {
+        try {
+            var list = wgTrackPendingLoad().filter(function(it) { return it.pid !== productId; });
+            list.push({
+                clickId: clickId,
+                pid: productId,
+                handle: String((extra && extra.handle) || ''),
+                variantIds: wgTrackCleanVariantIds(extra && extra.variantIds),
+                app: String(ctx.app).replace(/\/$/, ''),
+                org: String(ctx.org),
+                ct: String(ctx.ct),
+                cid: String(ctx.cid),
+                blockIndex: String(Number(ctx.blockIndex) || 0),
+                renderMode: ctx.renderMode,
+                themeFamily: ctx.themeFamily ? String(ctx.themeFamily).slice(0, 40) : '',
+                clickedAt: Date.now(),
+                baseline: null,
+            });
+            while (list.length > WG_TRACK_PENDING_MAX) list.shift();
+            wgTrackPendingSave(list);
+        } catch (e) {}
+    }
+
+    function wgTrackPendingDrop(productId) {
+        try {
+            var list = wgTrackPendingLoad();
+            var rest = list.filter(function(it) { return it.pid !== productId; });
+            if (rest.length !== list.length) wgTrackPendingSave(rest);
+        } catch (e) {}
+    }
+
+    function wgTrackSuppress(productId) {
+        try {
+            var pid = String(productId || '');
+            if (WG_TRACK_PRODUCT_RE.test(pid)) wgTrack.suppress[pid] = Date.now() + WG_TRACK_SUPPRESS_MS;
+        } catch (e) {}
+    }
+
+    function wgTrackSuppressed(productId) {
+        var until = wgTrack.suppress[productId];
+        return !!until && Date.now() < until;
+    }
+
+    function wgTrackFireAssisted(entry, method, info) {
+        try {
+            var list = wgTrackPendingLoad();
+            var stillWaiting = list.some(function(it) { return it.clickId === entry.clickId; });
+            if (!stillWaiting) return false;
+            wgTrackPendingSave(list.filter(function(it) { return it.clickId !== entry.clickId; }));
+            wgTrackRecord(entry, {
+                type: 'atc_assisted',
+                productId: entry.pid,
+                variantId: info && info.variantId,
+                quantity: info && info.quantity,
+                source: 'block',
+                method: method,
+                eventId: entry.clickId + WG_TRACK_ASSISTED_SUFFIX,
+                assisted: true,
+                flushNow: true,
+            });
+            return true;
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function wgTrackApplyCart(cart) {
+        try {
+            var items = cart && Array.isArray(cart.items) ? cart.items : null;
+            if (!items) return;
+            var quantities = {};
+            items.forEach(function(item) {
+                var pid = String(item && item.product_id);
+                var q = Number(item && item.quantity);
+                if (WG_TRACK_PRODUCT_RE.test(pid) && q > 0) quantities[pid] = (quantities[pid] || 0) + q;
+            });
+            var list = wgTrackPendingLoad();
+            var baselineChanged = false;
+            var increased = [];
+            list.forEach(function(entry) {
+                if (wgTrackSuppressed(entry.pid)) return;
+                var current = quantities[entry.pid] || 0;
+                if (typeof entry.baseline !== 'number') {
+                    entry.baseline = current;
+                    baselineChanged = true;
+                } else if (current > entry.baseline) {
+                    increased.push({ entry: entry, quantity: current - entry.baseline });
+                }
+            });
+            if (baselineChanged) wgTrackPendingSave(list);
+            increased.forEach(function(hit) { wgTrackFireAssisted(hit.entry, 'cart_diff', { quantity: hit.quantity }); });
+        } catch (e) {}
+    }
+
+    function wgTrackCartReadDone() {
+        wgTrack.cartReading = false;
+        if (wgTrack.cartDirty) {
+            wgTrack.cartDirty = false;
+            wgTrackCheckCart();
+        }
+    }
+
+    function wgTrackCheckCart(fromTimer) {
+        try {
+            if (fromTimer) wgTrack.cartTimer = 0;
+            if (!wgTrackPendingActive()) return;
+            if (wgTrack.cartReading) {
+                wgTrack.cartDirty = true;
+                return;
+            }
+            if (!wgTrackPendingLoad().length) return;
+            var wait = WG_TRACK_CART_GAP_MS - (Date.now() - wgTrack.lastCartRead);
+            if (wait > 0 && !fromTimer) {
+                if (!wgTrack.cartTimer) wgTrack.cartTimer = setTimeout(function() { wgTrackCheckCart(true); }, wait);
+                return;
+            }
+            if (typeof fetch !== 'function') return;
+            wgTrack.lastCartRead = Date.now();
+            wgTrack.cartReading = true;
+            fetch('/cart.js', { credentials: 'same-origin' })
+                .then(function(r) { return r.json(); })
+                .then(function(cart) {
+                    wgTrackApplyCart(cart);
+                    wgTrackCartReadDone();
+                })
+                .catch(wgTrackCartReadDone);
+        } catch (e) {
+            wgTrack.cartReading = false;
+        }
+    }
+
+    function wgTrackPendingOnCartAdded(info) {
+        try {
+            if (!wgTrackPendingActive()) return;
+            var list = wgTrackPendingLoad();
+            if (!list.length) return;
+            var unmatched = 0;
+            list.forEach(function(entry) {
+                var variantId = wgTrackSuppressed(entry.pid) ? '' : wgTrackFirstCommon(entry.variantIds, info.variantIds);
+                if (!variantId) {
+                    unmatched += 1;
+                    return;
+                }
+                wgTrackFireAssisted(entry, 'cart_event', {
+                    variantId: variantId,
+                    quantity: info.quantityByVariant[variantId] || info.quantity,
+                });
+            });
+            if (unmatched) wgTrackCheckCart();
+        } catch (e) {}
+    }
+
+    function wgTrackOnFormSubmit(e) {
+        try {
+            if (!e.isTrusted || !wgTrackPendingActive()) return;
+            var form = e.target;
+            if (!form || typeof form.getAttribute !== 'function') return;
+            if (String(form.getAttribute('action') || '').indexOf('/cart/add') === -1) return;
+            var list = wgTrackPendingLoad();
+            if (!list.length) return;
+            var handle = wgTrackHandleOfUrl(location.href);
+            var variantInput = form.querySelector('[name="id"]');
+            var quantityInput = form.querySelector('[name="quantity"]');
+            var variantId = variantInput ? String(variantInput.value || variantInput.getAttribute('value') || '').trim() : '';
+            var quantity = quantityInput ? Number(quantityInput.value || quantityInput.getAttribute('value')) : 0;
+            var fired = 0;
+            list.forEach(function(entry) {
+                if (!handle || entry.handle !== handle || wgTrackSuppressed(entry.pid)) return;
+                if (wgTrackFireAssisted(entry, 'form_submit', { variantId: variantId, quantity: quantity })) fired += 1;
+            });
+            if (fired < list.length) setTimeout(wgTrackCheckCart, WG_TRACK_FORM_DELAY_MS);
+        } catch (err) {}
+    }
+
+    function wgTrackPendingBoot() {
+        try {
+            if (wgTrackPendingActive() && wgTrackPendingLoad().length) wgTrackCheckCart();
+        } catch (e) {}
+    }
+
+    function wgTrackConsumeIntent(info) {
+        if (!wgTrackEligible() || !wgTrack.intents.length) return false;
+        wgTrackPruneIntents(Date.now());
+        for (var i = wgTrack.intents.length - 1; i >= 0; i--) {
+            var intent = wgTrack.intents[i];
+            var variantId = '';
+            if (intent.variantIds.length) {
+                variantId = wgTrackFirstCommon(intent.variantIds, info.variantIds);
+                if (!variantId) continue;
+            } else if (info.variantIds.length) {
+                variantId = info.variantIds[0];
+            }
+            wgTrack.intents.splice(i, 1);
+            wgTrackAtcDirect(intent.ctx, {
+                productId: intent.pid,
+                variantId: variantId,
+                quantity: info.quantityByVariant[variantId] || info.quantity,
+                source: 'block',
+            });
+            return true;
+        }
+        return false;
+    }
+
+    function wgTrackOnCartAdded(e) {
+        try {
+            var info = wgTrackParseCartAdded(e && e.detail);
+            if (wgTrackConsumeIntent(info)) return;
+            wgTrackPendingOnCartAdded(info);
+        } catch (err) {}
+    }
+    function wgTrackBindListeners() {
+        try {
+            window.addEventListener('pagehide', wgTrackFlush);
+            document.addEventListener('visibilitychange', function() {
+                if (document.visibilityState === 'hidden') wgTrackFlush();
+            });
+            document.addEventListener('click', wgTrackOnThemeClick, { capture: true, passive: true });
+            document.addEventListener('auxclick', wgTrackOnThemeClick, { capture: true, passive: true });
+            window.addEventListener('cart:added', wgTrackOnCartAdded, { capture: true, passive: true });
+            document.addEventListener('submit', wgTrackOnFormSubmit, { capture: true, passive: true });
+            document.addEventListener('visibilitychange', function() {
+                if (document.visibilityState === 'visible') wgTrackCheckCart();
+            });
+            wgTrackPendingBoot();
+        } catch (e) {}
+    }
+
     // ============================================================
     // THEME HỆ SINH THÁI — hợp đồng: src/shared/constants/themeContract.ts
     // ============================================================
@@ -1089,6 +1719,9 @@
         var quantity = Math.max(1, Number(d.quantity) || 1);
         var title = d.title || '';
         var src = e.source;
+        var trackCtx = wgTrackFrameContext(src, e.origin);
+        var trackProductId = String(d.productId || '');
+        wgTrackSuppress(trackProductId);
         if (!variantId) {
             wgPageToast('Thiếu variant ID', true);
             replyToFrame(src, { type: 'wg-add-to-cart-error', reqId: reqId, message: 'Thiếu variant ID' });
@@ -1100,6 +1733,7 @@
                 .then(function() { return themeCart.addToCart({ variantId: variantId, quantity: quantity }); })
                 .then(function() {
                     replyToFrame(src, { type: 'wg-add-to-cart-success', reqId: reqId, quantity: quantity, title: title });
+                    wgTrackAtcDirect(trackCtx, { productId: trackProductId, variantId: variantId, quantity: quantity, source: 'block' });
                 })
                 .catch(function(errTheme) {
                     var mt = (errTheme && errTheme.message) || 'Không thể thêm sản phẩm vào giỏ hàng';
@@ -1144,6 +1778,7 @@
                     title: item.title || title,
                     item: item,
                 });
+                wgTrackAtcDirect(trackCtx, { productId: trackProductId, variantId: variantId, quantity: quantity, source: 'block' });
                 updateCartCount();
             })
             .catch(function(err) {
@@ -1734,6 +2369,9 @@
      */
     function wgQvAddToCart(variantId, qty, title, btn, redirect) {
         if (!variantId) { wgPageToast('Vui lòng chọn phân loại', true); return; }
+        var trackCtx = wgTrackFrameContext(WG_QV.sourceFrame, '');
+        var trackProductId = String((WG_QV.state && WG_QV.state.id) || '');
+        wgTrackSuppress(trackProductId);
         if (btn) {
             btn.classList.add('wg-loading');
             btn.disabled = true;
@@ -1747,6 +2385,7 @@
                     return useThemeBuyNow ? themeCartQv.buyNow(line) : themeCartQv.addToCart(line);
                 })
                 .then(function() {
+                    wgTrackAtcDirect(trackCtx, { productId: trackProductId, variantId: variantId, quantity: qty, source: 'quickview', flushNow: !!redirect });
                     if (btn) {
                         btn.classList.remove('wg-loading');
                         btn.disabled = false;
@@ -1796,6 +2435,7 @@
                     return;
                 }
                 var item = out.j || {};
+                wgTrackAtcDirect(trackCtx, { productId: trackProductId, variantId: variantId, quantity: qty, source: 'quickview', flushNow: !!redirect });
                 if (redirect) {
                     /** Mua ngay: thêm xong → chuyển trực tiếp /checkout, không cần toast/animate. */
                     window.location.href = '/checkout';
@@ -1844,6 +2484,8 @@
         });
     }
 
+    if (!wgListenersBound) wgTrackBindListeners();
+
     // ============================================================
     // MESSAGE LISTENER
     // ============================================================
@@ -1853,6 +2495,7 @@
 
         if (d.type === 'wg-config') {
             wgApplyPublicTheme(d);
+            wgTrackSetEnabled(d.trackingEnabled);
             return;
         }
 
@@ -1866,8 +2509,14 @@
         if (d.type === 'wg-navigate') {
             var navUrl = d.url;
             if (navUrl && typeof navUrl === 'string') {
+                wgTrackOnFrameNavigate(e, d);
                 window.location.href = navUrl;
             }
+            return;
+        }
+
+        if (d.type === 'wg-product-click') {
+            wgTrackOnFrameNavigate(e, d);
             return;
         }
 

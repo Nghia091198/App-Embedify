@@ -10,13 +10,13 @@
 .wg-dragging .wg-drop-slot {
   height: 10px;
   margin: 6px 0;
-  border: 2px dashed #cbd5e1;
+  border: 2px dashed rgb(var(--md-outline-variant));
 }
 
 .wg-dragging .wg-drop-slot.is-target {
   height: 36px;
-  border-color: #1d9e75;
-  background-color: rgb(29 158 117 / 0.08);
+  border-color: rgb(var(--md-primary));
+  background-color: rgb(var(--md-primary) / 0.08);
 }
 
 .wg-dragging {

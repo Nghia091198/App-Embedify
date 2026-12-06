@@ -134,9 +134,9 @@ interface ThemeColorStudioProps {
 }
 
 const inputLabelClass =
-  'block text-[10px] font-semibold uppercase tracking-wide text-slate-500';
+  'block text-[10px] font-semibold uppercase tracking-wide text-on-surface-variant';
 const inputFieldClass =
-  'mt-0.5 w-full min-w-0 rounded-md border border-slate-200 px-1.5 py-1 font-mono text-xs text-slate-900 outline-none focus:border-[#1d9e75] focus:ring-1 focus:ring-[#1d9e75]/30';
+  'mt-0.5 w-full min-w-0 rounded-md border border-outline-variant px-1.5 py-1 font-mono text-xs text-on-surface outline-none focus:border-primary focus:ring-1 focus:ring-primary/30';
 
 /** Chỉnh màu chủ đạo widget (nút, viền brand, quickview, giá). */
 export function ThemeColorStudio({ value, onChange, embedded }: ThemeColorStudioProps) {
@@ -303,21 +303,21 @@ export function ThemeColorStudio({ value, onChange, embedded }: ThemeColorStudio
   };
 
   const thumbClass =
-    'pointer-events-none absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow ring-1 ring-black/20';
+    'pointer-events-none absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-surface shadow ring-1 ring-outline-variant';
 
   return (
     <section
       className={
         embedded
           ? 'space-y-2.5'
-          : 'overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm'
+          : 'overflow-hidden rounded-2xl border border-outline-variant bg-surface shadow-sm'
       }
     >
       <div className={embedded ? 'space-y-2.5' : 'space-y-2.5 p-4'}>
         {!embedded ? (
           <div>
-            <h3 className="text-sm font-bold text-slate-900">Màu chủ đạo</h3>
-            <p className="mt-0.5 text-xs text-slate-500">
+            <h3 className="text-sm font-bold text-on-surface">Màu chủ đạo</h3>
+            <p className="mt-0.5 text-xs text-on-surface-variant">
               Màu chính, nút, viền brand, giá và quickview trên storefront.
             </p>
           </div>
@@ -328,7 +328,7 @@ export function ThemeColorStudio({ value, onChange, embedded }: ThemeColorStudio
           <div
             ref={svRef}
             role="presentation"
-            className="relative h-28 cursor-crosshair overflow-hidden rounded-lg border border-slate-200 shadow-inner sm:h-32"
+            className="relative h-28 cursor-crosshair overflow-hidden rounded-lg border border-outline-variant shadow-inner sm:h-32"
             style={{
               background: `
                 linear-gradient(to top, #000, transparent),
@@ -341,14 +341,14 @@ export function ThemeColorStudio({ value, onChange, embedded }: ThemeColorStudio
             onPointerLeave={onSvPointerUp}
           >
             <div
-              className="pointer-events-none absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow-md ring-1 ring-black/20"
+              className="pointer-events-none absolute size-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-surface shadow-md ring-1 ring-outline-variant"
               style={{ left: `${s * 100}%`, top: `${(1 - v) * 100}%` }}
             />
           </div>
 
           <div className="flex min-w-0 flex-col gap-1.5">
             <div
-              className="size-full min-h-[2.25rem] flex-1 rounded-lg border border-slate-200 shadow-inner"
+              className="size-full min-h-[2.25rem] flex-1 rounded-lg border border-outline-variant shadow-inner"
               style={{ background: previewCss }}
               aria-hidden
             />
@@ -358,7 +358,7 @@ export function ThemeColorStudio({ value, onChange, embedded }: ThemeColorStudio
               aria-valuemin={0}
               aria-valuemax={360}
               aria-valuenow={Math.round(h * 360)}
-              className="relative h-2 w-full shrink-0 cursor-pointer rounded-full border border-slate-200"
+              className="relative h-2 w-full shrink-0 cursor-pointer rounded-full border border-outline-variant"
               style={{
                 background:
                   'linear-gradient(to right,#f00 0%,#ff0 17%,#0f0 33%,#0ff 50%,#00f 67%,#f0f 83%,#f00 100%)',
@@ -373,7 +373,7 @@ export function ThemeColorStudio({ value, onChange, embedded }: ThemeColorStudio
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.round(a * 100)}
-              className="relative h-2 w-full shrink-0 cursor-pointer rounded-full border border-slate-200"
+              className="relative h-2 w-full shrink-0 cursor-pointer rounded-full border border-outline-variant"
               style={{
                 background: `linear-gradient(to right, transparent, ${hueColor}), repeating-conic-gradient(#ccc 0% 25%, #fff 0% 50%) 50% / 8px 8px`,
               }}
@@ -428,7 +428,7 @@ export function ThemeColorStudio({ value, onChange, embedded }: ThemeColorStudio
 
         {/* Preset + reset */}
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-          <span className="w-full text-[10px] font-semibold uppercase tracking-wide text-slate-500 sm:w-auto sm:shrink-0">
+          <span className="w-full text-[10px] font-semibold uppercase tracking-wide text-on-surface-variant sm:w-auto sm:shrink-0">
             Màu có sẵn
           </span>
           <div className="flex min-w-0 flex-1 flex-wrap gap-1">
@@ -442,8 +442,8 @@ export function ThemeColorStudio({ value, onChange, embedded }: ThemeColorStudio
                   syncFromString(c);
                 }}
                 className={`size-6 rounded-md border shadow-sm transition-transform hover:scale-105 ${
-                  c.toLowerCase() === '#ffffff' ? 'border-slate-300' : 'border-black/10'
-                } ${previewCss.toLowerCase() === c.toLowerCase() ? 'ring-2 ring-[#1d9e75] ring-offset-1' : ''}`}
+                  c.toLowerCase() === '#ffffff' ? 'border-outline' : 'border-outline-variant'
+                } ${previewCss.toLowerCase() === c.toLowerCase() ? 'ring-2 ring-primary ring-offset-1' : ''}`}
                 style={{ background: c }}
               />
             ))}
@@ -454,7 +454,7 @@ export function ThemeColorStudio({ value, onChange, embedded }: ThemeColorStudio
               onChange(PRIMARY_FALLBACK);
               syncFromString(PRIMARY_FALLBACK);
             }}
-            className="shrink-0 rounded-md border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+            className="shrink-0 rounded-md border border-outline-variant px-2 py-1 text-[11px] font-semibold text-on-surface-variant hover:bg-hover"
           >
             Mặc định
           </button>

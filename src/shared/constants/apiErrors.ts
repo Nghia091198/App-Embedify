@@ -14,12 +14,15 @@ export const ApiErrorCode = {
   BlogIdRequired: 'blog_id_required',
   TooManyBlocks: 'too_many_blocks',
   TooManyProducts: 'too_many_products',
+  PlanLocked: 'plan_locked',
   ShopDomainNotFound: 'shop_domain_not_found',
   SessionError: 'session_error',
   InternalError: 'internal_error',
   AppOriginMissing: 'app_origin_missing',
   ProxyFailed: 'proxy_failed',
   ServiceUnavailable: 'service_unavailable',
+  PayloadTooLarge: 'payload_too_large',
+  RateLimited: 'rate_limited',
 } as const;
 
 export type ApiErrorCode = (typeof ApiErrorCode)[keyof typeof ApiErrorCode];
@@ -36,10 +39,13 @@ export const API_ERROR_STATUS: Record<ApiErrorCode, number> = {
   [ApiErrorCode.BlogIdRequired]: 400,
   [ApiErrorCode.TooManyBlocks]: 400,
   [ApiErrorCode.TooManyProducts]: 400,
+  [ApiErrorCode.PlanLocked]: 403,
   [ApiErrorCode.ShopDomainNotFound]: 400,
   [ApiErrorCode.SessionError]: 500,
   [ApiErrorCode.InternalError]: 500,
   [ApiErrorCode.AppOriginMissing]: 500,
   [ApiErrorCode.ProxyFailed]: 502,
   [ApiErrorCode.ServiceUnavailable]: 503,
+  [ApiErrorCode.PayloadTooLarge]: 413,
+  [ApiErrorCode.RateLimited]: 429,
 };

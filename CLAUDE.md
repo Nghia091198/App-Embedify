@@ -1,10 +1,10 @@
 # CLAUDE.md — Embedify (Haravan widget app)
 
-Web app: admin SPA (React + Vite) + server (Express, Node 20) + widget nhúng trên storefront Haravan.
+Web app: admin SPA (React + Vite + React Router 8) + server (Hono đang thay Express, Node ≥ 22.22 — yêu cầu của react-router 8) + widget nhúng trên storefront Haravan.
 
 ## ✍️ Code Style
-- Không viết comment giải thích code làm gì — đặt tên rõ ràng thay cho comment.
-- Chỉ comment khi có **ràng buộc bên ngoài** hoặc **lý do không hiển nhiên** (vd. "Redirect URI đã đăng ký trên Partners — không đổi", "`maxAge` tính bằng mili giây").
+- KHÔNG thêm comment mới dưới mọi dạng (`//`, `/* */`, JSDoc, `{/* */}` trong JSX, `<!-- -->`, TODO / FIXME) — đặt tên biến, hàm, hằng số đủ rõ thay cho comment. Thống nhất với `.kiro/steering/00-quy-trinh.md`.
+- Comment đã có sẵn: giữ nguyên; chỉ xoá khi xoá luôn đoạn code mà comment đó mô tả.
 - TypeScript strict; không `any` (dùng type `Hrv*` của Omni hoặc `unknown`).
 - Function components + hooks, không class component.
 
@@ -17,6 +17,8 @@ src/
 │   ├── components/# UI tái sử dụng
 │   ├── hooks/     # Custom hooks
 │   ├── stores/    # State dùng chung (context / Zustand)
+│   ├── types/     # Interface chỉ client dùng
+│   ├── content/   # Dữ liệu hiển thị và câu chữ tiếng Việt chỉ client dùng (theme khuyên dùng, quyền lợi gói, tính năng ở trang Về, link app)
 │   ├── services/  # Gọi /api/* qua apiClient
 │   └── utils/     # Hàm thuần chỉ dùng ở client
 ├── server/        # Express — chạy trên Node

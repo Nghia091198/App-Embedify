@@ -1,16 +1,25 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isBillingWhitelisted } from '@/server/billing/billingWhitelist.js';
-import { WIDGET_DEFAULTS } from '@/shared/lib/widgetDefaults.js';
-import { WEBHOOK_TOPICS_ACTIVE } from '@/server/haravan/webhook/registry.js';
 
-describe('billing config', () => {
-  it('BILLING_ENABLED mặc định false', () => {
-    expect(WIDGET_DEFAULTS.BILLING_ENABLED).toBe(false);
+describe('WEBHOOK_TOPICS_ACTIVE', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
   });
 
-  it('WEBHOOK_TOPICS_ACTIVE không có billing khi tắt', () => {
+  it('không có topic billing khi tắt', async () => {
+    vi.stubEnv('BILLING_ENABLED', 'false');
+    vi.resetModules();
+    const { WEBHOOK_TOPICS_ACTIVE } = await import('@/server/haravan/webhook/registry.js');
     expect(WEBHOOK_TOPICS_ACTIVE).not.toContain('app_subscriptions/update');
     expect(WEBHOOK_TOPICS_ACTIVE).toContain('app/uninstalled');
+  });
+
+  it('có topic billing khi bật', async () => {
+    vi.stubEnv('BILLING_ENABLED', 'true');
+    vi.resetModules();
+    const { WEBHOOK_TOPICS_ACTIVE } = await import('@/server/haravan/webhook/registry.js');
+    expect(WEBHOOK_TOPICS_ACTIVE).toContain('app_subscriptions/update');
   });
 });
 

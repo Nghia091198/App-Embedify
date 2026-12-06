@@ -8,6 +8,153 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+    color-scheme: light;
+    --md-primary: 27 38 49;
+    --md-on-primary: 255 255 255;
+    --md-background: 255 255 255;
+    --md-surface: 255 255 255;
+    --md-on-surface: 27 38 49;
+    --md-on-surface-variant: 74 85 104;
+    --md-outline: 138 148 166;
+    --md-outline-variant: 228 232 238;
+    --md-line: 238 241 245;
+    --md-hover: 245 247 250;
+    --md-subtle: 238 242 247;
+    --md-accent: 242 201 76;
+    --md-sidebar: 27 38 49;
+    --md-on-sidebar: 211 220 230;
+    --md-sidebar-label: 159 175 194;
+    --md-sidebar-active: 43 58 74;
+    --md-on-sidebar-active: 255 255 255;
+    --md-sidebar-warning: 255 184 102;
+    --md-sidebar-danger: 255 163 153;
+    --md-danger: 201 53 42;
+    --md-on-danger: 255 255 255;
+    --md-warning: 178 94 0;
+    --md-on-warning: 255 255 255;
+    --md-scrim: 27 38 49;
+    --md-paper: 255 255 255;
+    --md-on-paper: 27 38 49;
+    --md-paper-link: 35 80 214;
+    --md-tone-blue-bg: 227 236 255;
+    --md-tone-blue-fg: 35 80 214;
+    --md-tone-plum-bg: 246 231 241;
+    --md-tone-plum-fg: 138 52 104;
+    --md-tone-teal-bg: 221 244 241;
+    --md-tone-teal-fg: 11 122 110;
+    --md-tone-gold-bg: 255 243 207;
+    --md-tone-gold-fg: 162 106 0;
+    --md-tone-amber-bg: 255 239 214;
+    --md-tone-amber-fg: 178 94 0;
+    --md-tone-coral-bg: 255 230 226;
+    --md-tone-coral-fg: 201 53 42;
+    --md-tone-green-bg: 221 246 233;
+    --md-tone-green-fg: 11 122 75;
+    --md-tone-brand-bg: 27 38 49;
+    --md-tone-brand-fg: 242 201 76;
+    --md-shadow-card: 0 1px 2px rgba(27, 38, 49, 0.06), 0 4px 16px rgba(27, 38, 49, 0.06);
+}
+
+html[data-theme='dark'] {
+    color-scheme: dark;
+    --md-primary: 228 234 242;
+    --md-on-primary: 27 38 49;
+    --md-background: 15 23 34;
+    --md-surface: 23 34 48;
+    --md-on-surface: 230 235 242;
+    --md-on-surface-variant: 169 182 198;
+    --md-outline: 111 124 144;
+    --md-outline-variant: 42 56 72;
+    --md-line: 34 48 64;
+    --md-hover: 30 43 58;
+    --md-subtle: 36 51 69;
+    --md-accent: 242 201 76;
+    --md-sidebar: 10 17 26;
+    --md-on-sidebar: 211 220 230;
+    --md-sidebar-label: 159 175 194;
+    --md-sidebar-active: 31 45 61;
+    --md-on-sidebar-active: 255 255 255;
+    --md-sidebar-warning: 255 184 102;
+    --md-sidebar-danger: 255 163 153;
+    --md-danger: 255 163 153;
+    --md-on-danger: 27 38 49;
+    --md-warning: 255 184 102;
+    --md-on-warning: 27 38 49;
+    --md-scrim: 0 0 0;
+    --md-paper: 255 255 255;
+    --md-on-paper: 27 38 49;
+    --md-paper-link: 35 80 214;
+    --md-tone-blue-bg: 30 47 85;
+    --md-tone-blue-fg: 157 184 255;
+    --md-tone-plum-bg: 59 33 51;
+    --md-tone-plum-fg: 240 179 214;
+    --md-tone-teal-bg: 18 64 59;
+    --md-tone-teal-fg: 123 221 208;
+    --md-tone-gold-bg: 63 52 18;
+    --md-tone-gold-fg: 242 201 76;
+    --md-tone-amber-bg: 67 48 26;
+    --md-tone-amber-fg: 255 184 102;
+    --md-tone-coral-bg: 76 33 29;
+    --md-tone-coral-fg: 255 163 153;
+    --md-tone-green-bg: 18 62 42;
+    --md-tone-green-fg: 123 223 170;
+    --md-tone-brand-bg: 43 58 74;
+    --md-tone-brand-fg: 242 201 76;
+    --md-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+
+* {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--md-outline-variant)) transparent;
+}
+
+*::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+}
+
+*::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+    background-color: rgb(var(--md-outline-variant));
+    border: 3px solid transparent;
+    border-radius: 8px;
+    background-clip: content-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+    background-color: rgb(var(--md-outline));
+    background-clip: content-box;
+}
+
+*::-webkit-scrollbar-corner {
+    background: transparent;
+}
+
+@keyframes wg-fade-in {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+.wg-fade-in {
+    animation: wg-fade-in 200ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .wg-fade-in {
+        animation: none;
+    }
+}
+
 /* Xem trước admin + đồng bộ class từ blockRenderer / storefront (widget-frame.html)
    --wg-color / --wg-font có thể ghi đè inline từ ContentDetail (config Thiết lập). */
 
@@ -28,6 +175,12 @@
 
 /* Admin preview: khung trắng ôm nội dung, không kéo giãn theo flex parent */
 
+.wg-preview-readonly .wg-drag-handle,
+.wg-preview-readonly [data-wg-move],
+.wg-preview-readonly [data-wg-delete] {
+    display: none;
+}
+
 .wg-preview.wg-preview-root {
     display: block;
     height: auto;
@@ -36,8 +189,8 @@
 }
 
 .wg-preview .wg-admin-preview-slot {
-    margin-top: 0;
-    margin-bottom: 0;
+    margin-top: 1rem;
+    margin-bottom: 1rem;
 }
 
 .wg-preview .wg-admin-preview-slot-body .wg-block {

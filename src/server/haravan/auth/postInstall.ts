@@ -1,4 +1,6 @@
+import { isBillingEnabled } from '../../billing/entitlements.js';
 import { restoreWidgetDataIfDeleted } from '../../db/sessionStore.js';
+import { getOrCreateTrialStart } from '../../db/shopTrials.js';
 import { createScriptTag, purgeWidgetScriptTags } from '../services/scriptTags.js';
 import { getHaravanOperatorEmail, getShopContactEmail, getShopDomain } from '../services/shop.js';
 import { logger } from '../../lib/logger.js';
@@ -33,6 +35,11 @@ export function runPostInstallTasks(accessToken: string, orgId: string | null): 
     void restoreWidgetDataIfDeleted(orgId).catch((err: unknown) => {
       logger.warn('post-install: restore widget data failed', { org_id: orgId, err });
     });
+    if (isBillingEnabled()) {
+      void getOrCreateTrialStart(orgId).catch((err: unknown) => {
+        logger.warn('post-install: record trial start failed', { org_id: orgId, err });
+      });
+    }
   }
 
   void subscribeWebhook(accessToken).then((ok) => {

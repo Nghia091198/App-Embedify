@@ -1,5 +1,6 @@
 import { api } from '@/client/lib/apiClient';
 import { ApiRoute } from '@/shared/constants/apiRoutes';
+import { ProductStockFilter } from '@/shared/constants/productStock';
 import type { AdminProductSnapshotsResponse } from '@/shared/types/adminApi';
 import type { AdminProductsResponse, ProductCustomCollectionItem, ProductSnapshot } from '@/shared/types/widget';
 
@@ -13,12 +14,18 @@ export interface ListProductsInput {
   q: string;
   /** Rỗng = mọi nhóm sản phẩm. */
   collectionId: string;
+  stock?: ProductStockFilter;
   signal?: AbortSignal;
 }
 
-export function listProducts({ page, q, collectionId, signal }: ListProductsInput) {
+export function listProducts({ page, q, collectionId, stock = ProductStockFilter.All, signal }: ListProductsInput) {
   return api.get<AdminProductsResponse>(ApiRoute.AdminProducts, {
-    query: { page, q, ...(collectionId ? { collection_id: collectionId } : {}) },
+    query: {
+      page,
+      q,
+      ...(collectionId ? { collection_id: collectionId } : {}),
+      ...(stock !== ProductStockFilter.All ? { stock } : {}),
+    },
     signal,
     cache: 'no-store',
   });

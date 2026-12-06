@@ -9,6 +9,7 @@ import {
   productWebhookPatchFromBody,
 } from '../parseWebhookProduct.js';
 import type { HaravanProductWebhookBody } from '../../types/index.js';
+import { emitProductChange } from '../productEvents.js';
 import { parseWebhookOrgIdFromRequest } from '../parseWebhookOrgId.js';
 
 /**
@@ -19,6 +20,9 @@ export async function handleProductUpdated(req: Request): Promise<void> {
   const body = req.body as unknown;
   const productId = parseWebhookProductIdFromBody(body);
   const orgId = parseWebhookOrgIdFromRequest(req);
+  if (orgId) {
+    emitProductChange(productId ? { kind: 'upsert', orgId, payload: body } : { kind: 'invalidate', orgId });
+  }
   if (!productId || !orgId) {
     logger.warn('products/update: missing org_id or product id', {
       org_id: orgId ?? undefined,

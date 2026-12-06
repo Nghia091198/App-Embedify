@@ -1,13 +1,13 @@
 # Build: admin SPA → dist/  +  server production → dist-server/
 # Run:   node dist-server/index.js — KHÔNG cần vite, tsx hay mã nguồn src/ lúc chạy.
 
-FROM node:20-bookworm-slim AS deps
+FROM node:22-bookworm-slim AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 # Không `npm i @rollup/rollup-linux-*@latest` — lệch phiên bản với rollup trong lockfile có thể làm bundle JS ~vài trăm byte (chỉ polyfill).
 RUN npm ci
 
-FROM node:20-bookworm-slim AS build
+FROM node:22-bookworm-slim AS build
 WORKDIR /app
 # VPS RAM thấp — tránh minify/Rollup bị OOM giữa chừng (file JS chỉ vài trăm byte).
 ENV NODE_OPTIONS=--max-old-space-size=4096
@@ -24,12 +24,12 @@ RUN rm -rf dist dist-server node_modules/.vite && \
     node_modules/.bin/vite build --ssr src/server/index.ts
 
 # Chỉ dependency chạy thật (express, supabase, ws, cookie-parser…) — không kéo vite/typescript/vitest vào image.
-FROM node:20-bookworm-slim AS prod-deps
+FROM node:22-bookworm-slim AS prod-deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
-FROM node:20-bookworm-slim AS runner
+FROM node:22-bookworm-slim AS runner
 WORKDIR /app
 ENV NODE_ENV=production \
     PORT=8090 \

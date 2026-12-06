@@ -1,0 +1,36 @@
+.vd-handle {
+  touch-action: none;
+  cursor: grab;
+}
+
+[data-vd-dragging='true'] {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.vd-source {
+  opacity: 0.45;
+}
+
+.vd-slot {
+  height: 4px;
+  border-radius: 6px;
+  transition: height 120ms ease, margin 120ms ease, background-color 120ms ease;
+}
+
+[data-vd-dragging='true'] .vd-slot {
+  height: 28px;
+  margin: 4px 0;
+  outline: 2px dashed rgb(var(--md-outline-variant));
+  outline-offset: -2px;
+}
+
+[data-vd-dragging='true'] .vd-slot.is-drop-target {
+  outline: 2px solid rgb(var(--md-primary));
+  background-color: rgb(var(--md-primary) / 0.1);
+}
+
+[data-vd-dragging='true'] .vd-row.is-drop-target {
+  box-shadow: inset 0 3px 0 rgb(var(--md-primary));
+  background-color: rgb(var(--md-primary) / 0.08);
+}

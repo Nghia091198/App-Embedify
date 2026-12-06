@@ -1,6 +1,6 @@
 /**
  * WHITELIST BILLING — org trong danh sách này dùng đầy đủ tính năng, không bao giờ phải trả phí,
- * kể cả khi bật WIDGET_DEFAULTS.BILLING_ENABLED.
+ * kể cả khi bật ENV BILLING_ENABLED.
  *
  * Hai nguồn, gộp lại:
  *   1. BILLING_WHITELIST bên dưới — shop cố định (nội bộ, đối tác lâu dài); sửa code + deploy.

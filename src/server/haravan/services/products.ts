@@ -1,18 +1,22 @@
+import { CONTENT_SCAN_BATCH_SIZE } from '../../../shared/constants/contentList.js';
+import { matchesStockFilter, type ProductStockFilter } from '../../../shared/constants/productStock.js';
 import type {
   AdminContentListItem,
-  AdminContentsResponse,
+  AdminContentsScanPage,
   AdminProductsResponse,
   ProductCustomCollectionItem,
   ProductSnapshot,
 } from '../../../shared/types/widget.js';
 import { createOmniClient } from '../api/client.js';
 import type { HrvProduct } from '../types/index.js';
+import { type ContentScanInput, scanForPage } from './contentScan.js';
 import { toProductListItem, toProductSnapshot } from './productSnapshot.js';
 
 /** Field cần cho danh sách picker — giảm payload so với lấy cả sản phẩm. */
 const PRODUCT_LIST_FIELDS = 'id,title,handle,variants,images,image,published,published_at,available';
 /** Haravan thường trả ~50/trang; dùng 50 để phân biệt “trang đầy” với hết catalog khi tìm kiếm. */
 const SEARCH_BATCH_SIZE = 50;
+const PRODUCT_INDEX_FIELDS = `${PRODUCT_LIST_FIELDS},tags,product_type,vendor,updated_at`;
 const SEARCH_MAX_API_PAGES = 200;
 const COLLECTION_PAGE_LIMIT = 250;
 const COLLECTION_MAX_PAGES = 40;
@@ -36,6 +40,22 @@ async function fetchProductPage(
   return r.ok && r.data ? r.data : [];
 }
 
+export class ProductCatalogError extends Error {
+  constructor(
+    readonly page: number,
+    readonly status: number,
+    readonly reason: string,
+  ) {
+    super(`product_catalog_page_failed:${page}:${status}`);
+  }
+}
+
+/** Một trang catalog để dựng chỉ mục gợi ý. Lỗi thì ném, KHÔNG coi là hết catalog. */
+export async function fetchProductIndexPage(accessToken: string, page: number, limit: number): Promise<HrvProduct[]> {
+  const r = await createOmniClient(accessToken).products.list({ page, limit, fields: PRODUCT_INDEX_FIELDS });
+  if (!r.ok || !Array.isArray(r.data)) throw new ProductCatalogError(page, r.status, r.error ?? 'http');
+  return r.data;
+}
 function matchesSearch(p: HrvProduct, query: string): boolean {
   const title = String(p.title ?? '').toLowerCase();
   const handle = String(p.handle ?? '').toLowerCase();
@@ -80,30 +100,102 @@ export async function listProductsPage(
   };
 }
 
-/** Sản phẩm dưới dạng "nội dung" (tab Sản phẩm ở màn chọn nội dung). */
-export async function listProductsAsContent(
-  accessToken: string,
-  page: number,
-  limit: number,
-  q: string,
-  showHidden: boolean,
-): Promise<AdminContentsResponse> {
-  const result = await listProductsPage(accessToken, page, limit, q);
-  const visible = showHidden ? result.items : result.items.filter((p) => p.published !== false);
+export interface ListProductsByStockInput {
+  accessToken: string;
+  page: number;
+  limit: number;
+  q: string;
+  collectionId?: string;
+  stock: ProductStockFilter;
+  showHidden: boolean;
+}
+
+/** Lọc còn hàng / hết hàng: Haravan không có tham số này → quét các trang rồi lọc, phân trang ở server. */
+export async function listProductsByStock({
+  accessToken,
+  page,
+  limit,
+  q,
+  collectionId,
+  stock,
+  showHidden,
+}: ListProductsByStockInput): Promise<AdminProductsResponse> {
+  const query = q.trim().toLowerCase();
+  const cid = collectionId?.trim() || undefined;
+  const result = await scanForPage({
+    fetchBatch: async (apiPage) => {
+      const raw = await fetchProductPage(accessToken, apiPage, CONTENT_SCAN_BATCH_SIZE, cid);
+      return { items: raw.map((p) => ({ raw: p, item: toProductListItem(p) })), rawCount: raw.length };
+    },
+    accept: ({ raw, item }) =>
+      matchesStockFilter(item.available, stock) &&
+      (showHidden || item.published !== false) &&
+      (!query || matchesSearch(raw, query)),
+    page,
+    limit,
+  });
+  return { items: result.items.map(({ item }) => item), page, page_size: limit, has_more: result.has_more };
+}
+export interface ProductContentScanInput extends ContentScanInput {
+  showHidden: boolean;
+}
+
+function toContentRow(p: AdminContentListItem): AdminContentListItem {
   return {
-    items: visible.map((p) => ({
-      id: p.id,
-      title: p.title,
-      handle: p.handle,
-      sku: p.sku,
-      price: p.price,
-      available: p.available,
-      published: p.published,
-      thumbnail: p.thumbnail,
-    })),
+    id: p.id,
+    title: p.title,
+    handle: p.handle,
+    sku: p.sku,
+    price: p.price,
+    available: p.available,
+    published: p.published,
+    thumbnail: p.thumbnail,
+  };
+}
+
+/** Sản phẩm dưới dạng "nội dung" (tab Sản phẩm ở màn chọn nội dung). */
+export async function listProductsAsContent({
+  accessToken,
+  page,
+  limit,
+  q,
+  showHidden,
+  excludeIds,
+}: ProductContentScanInput): Promise<AdminContentsScanPage> {
+  const query = q.trim().toLowerCase();
+
+  if (!query && !excludeIds) {
+    const result = await listProductsPage(accessToken, page, limit, q);
+    const visible = showHidden ? result.items : result.items.filter((p) => p.published !== false);
+    return {
+      items: visible.map(toContentRow),
+      page,
+      page_size: limit,
+      has_more: result.has_more,
+      truncated: false,
+      scanned: result.items.length,
+    };
+  }
+
+  const result = await scanForPage({
+    fetchBatch: async (apiPage) => {
+      const raw = await fetchProductPage(accessToken, apiPage, CONTENT_SCAN_BATCH_SIZE);
+      return { items: raw.map((p) => ({ raw: p, item: toProductListItem(p) })), rawCount: raw.length };
+    },
+    accept: ({ raw, item }) =>
+      !excludeIds?.has(item.id) &&
+      (showHidden || item.published !== false) &&
+      (!query || matchesSearch(raw, query)),
+    page,
+    limit,
+  });
+  return {
+    items: result.items.map(({ item }) => toContentRow(item)),
     page,
     page_size: limit,
     has_more: result.has_more,
+    truncated: result.truncated,
+    scanned: result.scanned,
   };
 }
 

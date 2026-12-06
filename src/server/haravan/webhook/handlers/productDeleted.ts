@@ -9,6 +9,7 @@ import {
   removeProductFromBlockData,
 } from '../parseWebhookProduct.js';
 import { parseWebhookOrgIdFromRequest } from '../parseWebhookOrgId.js';
+import { emitProductChange } from '../productEvents.js';
 
 /**
  * Khi merchant xóa sản phẩm: bỏ product_id khỏi block; block rỗng thì xóa block.
@@ -17,6 +18,9 @@ export async function handleProductDeleted(req: Request): Promise<void> {
   const body = req.body as unknown;
   const productId = parseWebhookProductIdFromBody(body);
   const orgId = parseWebhookOrgIdFromRequest(req);
+  if (orgId) {
+    emitProductChange(productId ? { kind: 'delete', orgId, productId } : { kind: 'invalidate', orgId });
+  }
   if (!productId || !orgId) {
     logger.warn('products/deleted: missing org_id or product id', {
       org_id: orgId ?? undefined,

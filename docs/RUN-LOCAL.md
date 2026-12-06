@@ -7,7 +7,7 @@ Hướng dẫn khởi động source cho 2 trường hợp: **có ngrok** (làm 
 
 ## 0. Chuẩn bị (làm 1 lần)
 
-- **Node.js 20** và npm. Kiểm tra: `node -v`
+- **Node.js 22.22 trở lên** và npm (react-router 8 yêu cầu). Kiểm tra: `node -v` — bản thấp hơn sẽ báo lỗi `engines` khi `npm install`.
 - Mở terminal tại thư mục gốc: `D:\My-App\App - Widget`
 - Cài thư viện (lần đầu, hoặc mỗi khi `package.json` thay đổi):
 
@@ -42,10 +42,62 @@ Server đọc các file `.env*` ở thư mục gốc theo thứ tự (file sau g
 | `LOG_FORMAT` | | `pretty` (dễ đọc) / `json` (cho hệ thống gom log) — mặc định theo môi trường |
 | `PORT`, `HOST`, `DIST_DIR` | | Chỉ cho `npm start`. Mặc định `8090`, `0.0.0.0`, `./dist` |
 | `INTERNAL_STATS_TOKEN` | | Bảo vệ `/api/internal/api-stats` |
-| `BILLING_WHITELIST_ORG_IDS` | | orgId miễn billing, cách nhau bởi dấu phẩy |
+| `BILLING_ENABLED` | | Mặc định **tắt** (thiếu biến hoặc khác `true` đều là tắt). Đặt `BILLING_ENABLED=true` khi test billing ở máy: bật gói dùng thử, thanh trạng thái gói, giới hạn gói và webhook `app_subscriptions/update`. Cần khởi động lại server. Bật trên production: chạy thêm `npx tsx src/server/scripts/resubscribeAllShops.ts` một lần |
+| `TRACKING_ENABLED` | | Mặc định **tắt** (thiếu biến hoặc khác `true` đều là tắt). `TRACKING_ENABLED=true` bật ghi lượt bấm sản phẩm và thêm giỏ từ block vào bảng `widget_events` (cần chạy `supabase db reset` hoặc các migration trong `supabase/migrations` trước). Cần khởi động lại server; shop thấy cờ ở lần tải trang kế tiếp |
+| `BILLING_WHITELIST_ORG_IDS` | | orgId miễn billing, cách nhau bởi dấu phẩy (chỉ có tác dụng khi `BILLING_ENABLED=true`) |
 
 > Thiếu `HARAVAN_CLIENT_ID` / `HARAVAN_CLIENT_SECRET` / `HARAVAN_REDIRECT_URI` → `npm start` **dừng ngay** và in rõ
 > biến nào thiếu. `npm run dev` vẫn chạy nhưng báo `WARN haravan config … missing`.
+
+---
+
+## Database trên máy (Supabase local)
+
+Nguồn chuẩn của cấu trúc database từ nay là **`supabase/migrations`**.
+
+- `supabase/migrations/20261204000000_baseline.sql`: cấu trúc `public` xuất từ production, không có dữ liệu.
+- Các migration sau baseline nằm cùng thư mục, chạy theo thứ tự tên file. Lịch sử cũ nằm trong git.
+- Cấu hình CLI: `supabase/config.jsonc`.
+
+### Chuẩn bị
+
+- Cài Docker Desktop và Supabase CLI. Mở Docker trước khi chạy lệnh bên dưới.
+
+### Lệnh hay dùng (chạy ở thư mục gốc)
+
+| Lệnh | Việc |
+|---|---|
+| `supabase start` | Bật Supabase trên máy. Lần đầu tải image nên chậm. |
+| `supabase status` | Xem URL, cổng và key đang chạy. |
+| `supabase stop` | Tắt, giữ nguyên dữ liệu. Thêm `--no-backup` để xoá luôn dữ liệu. |
+| `supabase db reset` | Xoá database ở máy rồi chạy lại toàn bộ `supabase/migrations` từ đầu. |
+
+Cổng mặc định (theo `config.jsonc`): API `54321`, Postgres `54322`, Studio `54323` (mở `http://127.0.0.1:54323` để xem bảng).
+
+### Nối app với database ở máy
+
+1. Chạy `supabase start`, rồi `supabase status` (hoặc `supabase status -o env` để copy cho dễ).
+2. Sửa `.env.local` (file này không được commit):
+
+   ```
+   SUPABASE_URL=http://127.0.0.1:54321
+   SUPABASE_SERVICE_ROLE_KEY=<service_role key lấy từ supabase status>
+   ```
+
+   - `SUPABASE_URL` lấy từ mục **API URL**.
+   - `SUPABASE_SERVICE_ROLE_KEY` lấy từ mục **service_role key** (bản CLI mới có thể ghi là **Secret key**). Key này chỉ dùng ở server.
+3. Khởi động lại `npm run dev` (Vite chỉ đọc `.env*` lúc khởi động). Dòng log `supabase connected` báo kết nối được.
+
+### Quy ước làm việc
+
+- Muốn đổi cấu trúc database: `supabase migration new <ten_ngan>` để tạo file trong `supabase/migrations` (timestamp luôn sau baseline).
+- **Migration mới luôn chạy `supabase db reset` ở máy trước**, kiểm tra app và test xong rồi mới chạy lên production.
+- Không sửa `20261204000000_baseline.sql` sau khi đã dùng. Thay đổi mới viết thành migration mới.
+- Không đưa `supabase/.temp` và `supabase/.branches` lên git (đã nằm trong `.gitignore`). `supabase/config.jsonc` và `supabase/migrations` thì phải commit.
+
+### Lưu ý: database ở máy luôn rỗng
+
+Sau `supabase start` lần đầu và sau mỗi lần `supabase db reset`, database không có shop, session hay block nào. Phải **cài lại app vào shop test qua ngrok** (làm theo mục A bên dưới) để có session đăng nhập. Dữ liệu ở production không liên quan tới database ở máy.
 
 ---
 

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { ContentType } from '../constants/contentType.js';
 
 /**
- * Body POST /api/admin/blocks. Giá trị sai kiểu trong TỪNG block → dùng mặc định (không loại cả request);
+ * Body PUT /api/admin/contents/:type/:id/blocks. Giá trị sai kiểu trong TỪNG block → dùng mặc định (không loại cả request);
  * thiếu content_type / content_id / blocks → request không hợp lệ.
  */
 
@@ -74,5 +74,15 @@ export const saveBlocksRequestSchema = z.object({
   blocks: z.array(z.unknown()),
 });
 
+export const saveBlocksBodySchema = saveBlocksRequestSchema.omit({ content_type: true, content_id: true, blog_id: true });
+
+export const contentBlocksParamSchema = z.object({
+  type: z.enum(ContentType),
+  id: z.string().trim().min(1),
+});
+
+export const contentBlocksQuerySchema = z.object({ blog_id: optionalTrimmedString });
+
 export type BlockInput = z.output<typeof blocksInputSchema>[number];
 export type SaveBlocksRequestBody = z.output<typeof saveBlocksRequestSchema>;
+export type SaveBlocksBody = z.output<typeof saveBlocksBodySchema>;

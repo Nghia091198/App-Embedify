@@ -32,6 +32,10 @@ export interface HrvProduct extends Extra {
   handle?: string;
   body_html?: string | null;
   body_plain?: string | null;
+  tags?: string | string[] | null;
+  product_type?: string | null;
+  vendor?: string | null;
+  updated_at?: string | null;
   published?: boolean;
   published_at?: string | null;
   variants?: HrvVariant[];

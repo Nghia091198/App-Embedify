@@ -919,6 +919,7 @@
                             fontImportUrl: cfg.font_import_url || '',
                             customCss: cfg.custom_css || '',
                             themeCartCountSelector: cfg.theme_cart_count_selector || '',
+                            trackingEnabled: cfg.tracking_enabled === true,
                         }, '*');
                     } catch (eCfg) {}
                     var blocks = res.blocks;
@@ -1024,6 +1025,8 @@
             /** Toast "đang thêm" / success / error giờ render trên storefront page (snippet) — iframe chỉ giữ button state. */
 
             var reqId = ++wgAddToCartReqId;
+            var trackCard = btn && btn.closest ? btn.closest('.wg-product-card') : null;
+            var trackProductId = trackCard && trackCard.dataset ? (trackCard.dataset.productId || '') : '';
             var done = false;
 
             function setBtnSuccess() {
@@ -1086,6 +1089,7 @@
                 window.parent.postMessage({
                     type: 'wg-add-to-cart',
                     reqId: reqId,
+                    productId: trackProductId,
                     variantId: String(variantId),
                     quantity: qty || 1,
                     title: title || '',
@@ -1161,6 +1165,21 @@
         // ============================================================
         // CARD INTERACTIONS — thumb switch, qty +/-, addtocart, quickview
         // ============================================================
+        function wgCardVariantIds(card) {
+            var ids = [];
+            try {
+                var raw = card && card.dataset ? card.dataset.variantIds || '' : '';
+                if (raw) {
+                    ids = raw.split(',').filter(Boolean);
+                } else if (card) {
+                    var qv = card.querySelector('[data-product-variants]');
+                    var list = qv ? JSON.parse(qv.getAttribute('data-product-variants') || '[]') : [];
+                    for (var i = 0; i < list.length; i++) if (list[i] && list[i].id) ids.push(String(list[i].id));
+                }
+            } catch (err) {}
+            return ids;
+        }
+
         document.addEventListener('click', function(e) {
             var root = document.getElementById('wg-root');
             if (!root) return;
@@ -1171,7 +1190,9 @@
                 if (!href || href === '#') return;
                 e.preventDefault();
                 try {
-                    window.parent.postMessage({ type: 'wg-navigate', url: href }, '*');
+                    var navCard = navLink.closest('.wg-product-card');
+                    var navProductId = navCard && navCard.dataset ? (navCard.dataset.productId || '') : '';
+                    window.parent.postMessage({ type: 'wg-navigate', url: href, productId: navProductId, variantIds: wgCardVariantIds(navCard) }, '*');
                 } catch (err) {
                     try {
                         if (window.top && window.top !== window) window.top.location.href = href;
@@ -1244,6 +1265,19 @@
                 return;
             }
         });
+
+        document.addEventListener('auxclick', function(e) {
+            if (e.button !== 1) return;
+            var root = document.getElementById('wg-root');
+            var navLink = e.target.closest && e.target.closest('.wg-storefront-nav');
+            if (!root || !navLink || !root.contains(navLink)) return;
+            var card = navLink.closest('.wg-product-card');
+            var productId = card && card.dataset ? (card.dataset.productId || '') : '';
+            if (!productId) return;
+            try {
+                window.parent.postMessage({ type: 'wg-product-click', productId: productId, url: navLink.getAttribute('href') || '', variantIds: wgCardVariantIds(card) }, '*');
+            } catch (err) {}
+        }, { capture: true, passive: true });
     </script>
 </body>
 

@@ -1,5 +1,5 @@
 /**
- * Chạy 1 lần khi bật BILLING_ENABLED = true để subscribe topic billing cho mọi shop active.
+ * Chạy 1 lần khi đặt ENV BILLING_ENABLED=true để subscribe topic billing cho mọi shop active.
  *
  *   npx tsx src/server/scripts/resubscribeAllShops.ts
  */

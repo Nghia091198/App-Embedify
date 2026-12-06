@@ -1,0 +1,3 @@
+export const DASHBOARD_MAX_BLOCK_ROWS = 2000;
+export const DASHBOARD_ATTENTION_LIMIT = 5;
+export const DASHBOARD_RECENT_LIMIT = 5;

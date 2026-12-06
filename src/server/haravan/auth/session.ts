@@ -27,7 +27,7 @@ export function clearSessionCookie(res: Response): void {
 /** Gộp các lần refresh đồng thời của cùng 1 session (refresh_token thường chỉ dùng được 1 lần). */
 const refreshing = new Map<string, Promise<HaravanSessionRow>>();
 
-async function refreshIfExpiring(row: HaravanSessionRow): Promise<HaravanSessionRow> {
+export async function refreshIfExpiring(row: HaravanSessionRow): Promise<HaravanSessionRow> {
   const expiresAt = Date.parse(row.token_expires_at);
   if (!row.refresh_token || !Number.isFinite(expiresAt) || expiresAt - Date.now() > TOKEN_REFRESH_SKEW_MS) {
     return row;

@@ -1,12 +1,12 @@
-import type { AdminContentListItem, AdminContentsResponse } from '../../../shared/types/widget.js';
+import { CONTENT_SCAN_BATCH_SIZE } from '../../../shared/constants/contentList.js';
+import type { AdminContentListItem, AdminContentsScanPage } from '../../../shared/types/widget.js';
 import { createOmniClient } from '../api/client.js';
 import type { HrvArticle } from '../types/index.js';
+import { type ContentScanInput, scanForPage } from './contentScan.js';
 import { pickListImage } from './productSnapshot.js';
 
 /** Trang & bài viết Haravan cho màn chọn nội dung và màn soạn block. */
 
-const PAGE_SEARCH_BATCH_SIZE = 50;
-const PAGE_SEARCH_MAX_API_PAGES = 100;
 const MAX_PER_REQUEST = 250;
 
 async function fetchPagesBatch(
@@ -27,36 +27,25 @@ async function fetchPagesBatch(
   };
 }
 
-/** Như listProductsPage: có từ khoá → quét các trang Haravan rồi lọc theo title/handle. */
-export async function listPagesContent(
-  accessToken: string,
-  page: number,
-  limit: number,
-  q: string,
-): Promise<AdminContentsResponse> {
+function matchesTitleOrHandle(item: AdminContentListItem, query: string): boolean {
+  return item.title.toLowerCase().includes(query) || item.handle.toLowerCase().includes(query);
+}
+
+export async function listPagesContent({ accessToken, page, limit, q, excludeIds }: ContentScanInput): Promise<AdminContentsScanPage> {
   const query = q.trim().toLowerCase();
 
-  if (!query) {
+  if (!query && !excludeIds) {
     const { items, rawCount } = await fetchPagesBatch(accessToken, page, limit);
-    return { items, page, page_size: limit, has_more: rawCount >= limit };
+    return { items, page, page_size: limit, has_more: rawCount >= limit, truncated: false, scanned: items.length };
   }
 
-  const matches: AdminContentListItem[] = [];
-  for (let apiPage = 1; apiPage <= PAGE_SEARCH_MAX_API_PAGES; apiPage += 1) {
-    const { items, rawCount } = await fetchPagesBatch(accessToken, apiPage, PAGE_SEARCH_BATCH_SIZE);
-    if (rawCount === 0) break;
-    for (const it of items) {
-      if (it.title.toLowerCase().includes(query) || it.handle.toLowerCase().includes(query)) matches.push(it);
-    }
-    if (rawCount < PAGE_SEARCH_BATCH_SIZE) break;
-  }
-  const start = (page - 1) * limit;
-  return {
-    items: matches.slice(start, start + limit),
+  const result = await scanForPage({
+    fetchBatch: (apiPage) => fetchPagesBatch(accessToken, apiPage, CONTENT_SCAN_BATCH_SIZE),
+    accept: (item) => !excludeIds?.has(item.id) && (!query || matchesTitleOrHandle(item, query)),
     page,
-    page_size: limit,
-    has_more: matches.length > start + limit,
-  };
+    limit,
+  });
+  return { items: result.items, page, page_size: limit, has_more: result.has_more, truncated: result.truncated, scanned: result.scanned };
 }
 
 type ArticleWithBlog = HrvArticle & { blog_id: string; blog_handle: string };
@@ -65,29 +54,29 @@ type ArticleWithBlog = HrvArticle & { blog_id: string; blog_handle: string };
  * Bài viết của MỌI blog gộp lại, mới cập nhật trước.
  * Haravan không có API liệt kê bài viết xuyên blog → lấy từng blog (tối đa 250 bài / blog).
  */
-export async function listArticlesAggregated(
-  accessToken: string,
-  page: number,
-  limit: number,
-  q: string,
-): Promise<AdminContentsResponse> {
+export async function listArticlesAggregated({ accessToken, page, limit, q, excludeIds }: ContentScanInput): Promise<AdminContentsScanPage> {
   const omni = createOmniClient(accessToken);
   const blogs = await omni.blogs.list({ limit: MAX_PER_REQUEST });
-  if (!blogs.ok || !blogs.data) return { items: [], page, page_size: limit, has_more: false };
+  if (!blogs.ok || !blogs.data) return { items: [], page, page_size: limit, has_more: false, truncated: false, scanned: 0 };
 
   const all: ArticleWithBlog[] = [];
+  let truncated = false;
   for (const blog of blogs.data) {
     const r = await omni.articles.list(blog.id, { limit: MAX_PER_REQUEST, page: 1, published_status: 'any' });
-    for (const a of r.ok && r.data ? r.data : []) {
+    const batch = r.ok && r.data ? r.data : [];
+    if (batch.length >= MAX_PER_REQUEST) truncated = true;
+    for (const a of batch) {
       all.push({ ...a, blog_id: String(blog.id), blog_handle: String(blog.handle ?? '') });
     }
   }
   all.sort((x, y) => String(y.updated_at ?? '').localeCompare(String(x.updated_at ?? '')));
 
   const query = q.trim().toLowerCase();
-  const filtered = query
-    ? all.filter((a) => String(a.title ?? '').toLowerCase().includes(query) || String(a.handle ?? '').toLowerCase().includes(query))
-    : all;
+  const filtered = all.filter(
+    (a) =>
+      !excludeIds?.has(String(a.id)) &&
+      (!query || String(a.title ?? '').toLowerCase().includes(query) || String(a.handle ?? '').toLowerCase().includes(query)),
+  );
   const start = (page - 1) * limit;
   return {
     items: filtered.slice(start, start + limit).map((a) => ({
@@ -101,6 +90,8 @@ export async function listArticlesAggregated(
     page,
     page_size: limit,
     has_more: start + limit < filtered.length,
+    truncated,
+    scanned: all.length,
   };
 }
 

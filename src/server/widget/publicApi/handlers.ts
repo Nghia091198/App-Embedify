@@ -7,6 +7,7 @@ import { listBlocksForContent } from '../../db/widgetBlocks.js';
 import { getWidgetConfigParsed } from '../../db/widgetConfig.js';
 import { logger } from '../../lib/logger.js';
 import { productLinkBaseForOrg, publicFlags } from '../renderFlags.js';
+import { getTrackingConfig } from '../tracking/config.js';
 
 /**
  * Dữ liệu cho endpoint PUBLIC GET /api/widget/blocks (iframe widget-frame.html, snippet trên storefront).
@@ -63,6 +64,7 @@ function toPublicConfig(cfg: WidgetConfigParsed) {
     contact_url: cfg.contact_url,
     enable_add_to_cart: cfg.enable_add_to_cart,
     enable_quick_view: cfg.enable_quick_view,
+    tracking_enabled: getTrackingConfig().enabled,
   };
 }
 

@@ -32,15 +32,3 @@ export function mergeShopInfoEmail(shopInfo: unknown, email: string | null): Har
   }
   return base;
 }
-
-/** Email hiển thị khi hover tên — ưu tiên mail người thao tác (shop_info.email). */
-export function resolveHistoryHoverEmail(
-  operatorEmail: string | null | undefined,
-  actorEmail: string | null | undefined,
-): string | null {
-  const fromOperator = operatorEmail?.trim();
-  if (fromOperator && !isHaravanServiceEmail(fromOperator)) return fromOperator;
-  const fromActor = actorEmail?.trim();
-  if (fromActor && !isHaravanServiceEmail(fromActor)) return fromActor;
-  return null;
-}

@@ -32,19 +32,19 @@ export function ThemeSyncSection({ theme, mode, onModeChange }: ThemeSyncSection
   const declaration = theme.status?.declaration ?? null;
 
   return (
-    <section aria-labelledby="theme-sync-title" className="rounded-xl border border-slate-200 bg-white p-4">
+    <section aria-labelledby="theme-sync-title" className="rounded-xl border border-outline-variant bg-surface p-4 shadow-card">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 id="theme-sync-title" className="text-sm font-bold text-slate-900">
+          <h2 id="theme-sync-title" className="text-sm font-bold text-on-surface">
             Theme &amp; giỏ hàng
           </h2>
-          <p className="mt-0.5 text-xs text-slate-500">{stateSummary(state, declaration?.family, declaration?.version)}</p>
+          <p className="mt-0.5 text-xs text-on-surface-variant">{stateSummary(state, declaration?.family, declaration?.version)}</p>
         </div>
         <button
           type="button"
           onClick={theme.recheck}
           disabled={state === ThemeSyncState.Loading}
-          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-outline-variant px-3 text-xs font-semibold text-on-surface hover:bg-hover disabled:opacity-50"
         >
           {state === ThemeSyncState.Loading ? (
             <Loader2 className="size-3.5 animate-spin" aria-hidden />
@@ -57,7 +57,7 @@ export function ThemeSyncSection({ theme, mode, onModeChange }: ThemeSyncSection
 
       {state === ThemeSyncState.Synced && (
         <fieldset className="mt-4 space-y-2">
-          <legend className="mb-2 text-sm font-semibold text-slate-800">Giao diện block</legend>
+          <legend className="mb-2 text-sm font-semibold text-on-surface">Giao diện block</legend>
           <ModeOption
             checked={mode === ThemeRenderMode.Theme}
             onSelect={() => onModeChange(ThemeRenderMode.Theme)}
@@ -71,7 +71,7 @@ export function ThemeSyncSection({ theme, mode, onModeChange }: ThemeSyncSection
             description="Khung riêng, màu và phông chữ chọn ở các mục bên dưới."
           />
           {declaration?.cartApi && (
-            <p className="rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
+            <p className="rounded-lg bg-tone-green-bg px-3 py-2 text-xs text-on-surface">
               Giỏ hàng do theme xử lý: số lượng, giỏ hàng nhanh và khuyến mãi tự cập nhật — không cần cấu hình.
             </p>
           )}
@@ -114,7 +114,7 @@ function ModeOption({
   return (
     <label
       className={`flex cursor-pointer gap-3 rounded-lg border p-3 ${
-        checked ? 'border-[#1d9e75] bg-emerald-50/60' : 'border-slate-200'
+        checked ? 'border-primary bg-hover' : 'border-outline-variant'
       }`}
     >
       <input
@@ -122,11 +122,11 @@ function ModeOption({
         name="theme-render-mode"
         checked={checked}
         onChange={onSelect}
-        className="mt-0.5 size-4 accent-[#1d9e75]"
+        className="mt-0.5 size-4 accent-primary"
       />
       <span className="min-w-0">
-        <span className="block text-sm font-semibold text-slate-900">{title}</span>
-        <span className="mt-0.5 block text-xs text-slate-600">{description}</span>
+        <span className="block text-sm font-semibold text-on-surface">{title}</span>
+        <span className="mt-0.5 block text-xs text-on-surface-variant">{description}</span>
       </span>
     </label>
   );

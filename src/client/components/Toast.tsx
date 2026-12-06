@@ -11,10 +11,10 @@ interface ToastProps {
 }
 
 const variantClass: Record<ToastVariant, string> = {
-  success: 'bg-[#1d9e75] text-white border-emerald-700',
-  error: 'bg-red-600 text-white border-red-700',
-  warning: 'bg-amber-500 text-white border-amber-600',
-  info: 'bg-slate-800 text-white border-slate-900',
+  success: 'bg-primary text-on-primary border-primary',
+  error: 'bg-danger text-on-danger border-danger',
+  warning: 'bg-warning text-on-warning border-warning',
+  info: 'bg-sidebar text-on-sidebar border-sidebar',
 };
 
 export function Toast({ message, onDismiss, durationMs = 3200, variant = 'info' }: ToastProps) {

@@ -14,7 +14,7 @@ export function ListRowThumbnail({ src, className }: ListRowThumbnailProps) {
         src={url}
         alt=""
         className={cn(
-          'size-12 shrink-0 rounded-md border border-slate-200 bg-white object-cover',
+          'size-12 shrink-0 rounded-md border border-outline-variant bg-surface object-cover',
           className,
         )}
       />
@@ -23,7 +23,7 @@ export function ListRowThumbnail({ src, className }: ListRowThumbnailProps) {
   return (
     <div
       className={cn(
-        'flex size-12 shrink-0 items-center justify-center rounded-md border border-dashed border-slate-200 bg-slate-100 text-slate-400',
+        'flex size-12 shrink-0 items-center justify-center rounded-md border border-dashed border-outline-variant bg-subtle text-on-surface-variant',
         className,
       )}
       aria-hidden

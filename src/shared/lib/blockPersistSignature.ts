@@ -11,7 +11,7 @@ export function blockPayloadSlice(b: WidgetBlockRow, index: number) {
     grid_gap_px: b.grid_gap_px,
     slider_desktop_count: b.slider_desktop_count,
     slider_mobile_count: b.slider_mobile_count,
-    product_ids: [...b.product_ids].map(String).sort(),
+    product_ids: [...b.product_ids].map(String),
   };
 }
 

@@ -1,45 +1,47 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ConfiguredContentPanel } from '@/client/components/ConfiguredContentPanel';
-import { ContentList } from '@/client/components/ContentList';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type BlockerFunction, useBlocker } from 'react-router';
+import { contentListPath, type ContentEditorState, type ContentTarget } from '@/client/app/routes';
 import { ConfirmDialog } from '@/client/components/ConfirmDialog';
-import { BlockInspector } from '@/client/components/editor/BlockInspector';
-import { ContentPreview } from '@/client/components/editor/ContentPreview';
-import { EditorToolbar } from '@/client/components/editor/EditorToolbar';
-import { StaleWidgetRequiredModal } from '@/client/components/StaleWidgetRequiredModal';
+import { BlockDetailPanel } from '@/client/components/editor/BlockDetailPanel';
+import { BlockList } from '@/client/components/editor/BlockList';
+import { type BlockScrollRequest, ContentPreview, DEFAULT_PREVIEW_COLOR } from '@/client/components/editor/ContentPreview';
+import { EditorTopBar } from '@/client/components/editor/EditorTopBar';
 import { LoadingOverlay } from '@/client/components/LoadingOverlay';
-import { ProductPicker } from '@/client/components/ProductPicker';
+import { StaleWidgetRequiredModal } from '@/client/components/StaleWidgetRequiredModal';
 import { Toast, type ToastVariant } from '@/client/components/Toast';
+import { useBlockUrlSync } from '@/client/hooks/useBlockUrlSync';
+import { useCarriedNavigation } from '@/client/hooks/useCarriedNavigation';
 import { useConfig } from '@/client/hooks/useConfig';
-import { useDebouncedValue } from '@/client/hooks/useDebouncedValue';
-import { ContentType, contentTypeLabel, requiresBlogId } from '@/shared/constants/contentType';
-import type {
-  AdminContentListItem,
-  ProductCustomCollectionItem,
-  ProductSnapshot,
-  WidgetBlockRow,
-  WidgetContentType,
-} from '@/shared/types/widget';
+import { CONTENT_COUNTS_KEY } from '@/client/hooks/useContentCounts';
+import { CONTENT_LIST_KEY_PREFIX } from '@/client/hooks/useContentList';
+import { DASHBOARD_KEY } from '@/client/hooks/useDashboard';
+import { HISTORY_KEY_PREFIX } from '@/client/hooks/useHistory';
+import { useProductSuggestions } from '@/client/hooks/useProductSuggestions';
+import { invalidateSWR } from '@/client/hooks/useSWRResource';
+import { buildStorefrontLiveUrl, emptyBlock, firstFreePosition, itemToSnapshot } from '@/client/lib/blockDraft';
+import { buildHaravanAdminEditUrl } from '@/client/lib/haravanAdminLinks';
+import { hydrateBlocksViaAdminApi } from '@/client/lib/hydrateBlocksClient';
+import { buildPositionOptions } from '@/client/lib/positionParser';
+import { remainingProductSlots } from '@/client/lib/productSelection';
+import { isPlanLocked } from '@/client/lib/planView';
+import { moveItem } from '@/client/lib/verticalDrag';
+import { getBlocks, saveContentBlocks } from '@/client/services/blocksService';
+import { getContentDetail } from '@/client/services/contentsService';
+import { fetchProductSnapshots } from '@/client/services/productsService';
+import { usePlan } from '@/client/stores/planStore';
+import { ApiErrorCode } from '@/shared/constants/apiErrors';
+import { contentTypeLabel, requiresBlogId } from '@/shared/constants/contentType';
 import {
   findFirstUnsavedExistingBlockStt,
   hasUnsavedChangesOnExistingBlocks,
   serializeBlocksSignature,
 } from '@/shared/lib/blockPersistSignature';
-import { buildHaravanAdminEditUrl } from '@/client/lib/haravanAdminLinks';
-import { hasHaravanWidgetMarkupInHtml } from '@/shared/lib/mergeBodyForHaravan';
-import { buildPositionOptions } from '@/client/lib/positionParser';
 import { blocksNeedProductHydration } from '@/shared/lib/hydrateBlockProductsCache';
-import { hydrateBlocksViaAdminApi } from '@/client/lib/hydrateBlocksClient';
-import { getBlocks, saveContentBlocks } from '@/client/services/blocksService';
-import { getContentDetail, listContents } from '@/client/services/contentsService';
-import { fetchProductSnapshot, listProductCollections, listProducts } from '@/client/services/productsService';
-import type { SaveBlocksRequest } from '@/shared/types/adminApi';
-import { normalizeHaravanImageUrl } from '@/shared/lib/haravanImageUrl';
+import { hasHaravanWidgetMarkupInHtml } from '@/shared/lib/mergeBodyForHaravan';
 import { resolveWidgetFontFamily } from '@/shared/lib/widgetFont';
-import {
-  parseHaravanAppLinkContext,
-  parseWidgetContentTypeFromSearch,
-} from '@/client/lib/haravanAppLinkContext';
-import { buildHaravanAppLinkSearch } from '@/client/lib/haravanAppLinkQuery';
+import { WIDGET_DEFAULTS } from '@/shared/constants/widgetDefaults';
+import type { SaveBlocksRequest } from '@/shared/types/adminApi';
+import type { AdminContentListItem, WidgetBlockRow, WidgetContentType } from '@/shared/types/widget';
 
 interface Selected {
   type: WidgetContentType;
@@ -52,179 +54,34 @@ interface Selected {
   thumbnail?: string | null;
 }
 
-interface StorefrontLiveUrlInput {
-  storefrontBase: string | undefined;
-  type: WidgetContentType;
-  handle: string;
-  /** Bắt buộc với bài viết — URL storefront là /blogs/{blogHandle}/{handle}. */
-  blogHandle?: string;
-}
-
-/** Link xem nội dung trên storefront. Thiếu domain / handle / blog handle (bài viết) → null. */
-function buildStorefrontLiveUrl({ storefrontBase, type, handle, blogHandle }: StorefrontLiveUrlInput): string | null {
-  const base = storefrontBase?.trim().replace(/\/$/, '');
-  if (!base || !handle) return null;
-  const h = encodeURIComponent(handle);
-  switch (type) {
-    case ContentType.Page:
-      return `${base}/pages/${h}`;
-    case ContentType.Article:
-      return blogHandle ? `${base}/blogs/${encodeURIComponent(blogHandle)}/${h}` : null;
-    case ContentType.Product:
-      return `${base}/products/${h}`;
-    default: {
-      const unhandled: never = type;
-      return unhandled;
-    }
-  }
-}
-
-function emptyBlock(index: number, contentType: WidgetContentType, contentId: string): WidgetBlockRow {
-  const now = new Date().toISOString();
-  return {
-    id: `local-${crypto.randomUUID()}`,
-    org_id: '',
-    content_type: contentType,
-    content_id: contentId,
-    block_index: index,
-    title: null,
-    position: 'end',
-    display_type: 'grid',
-    grid_desktop_cols: 4,
-    grid_mobile_cols: 2,
-    grid_gap_px: 12,
-    slider_desktop_count: 4,
-    slider_mobile_count: 1.5,
-    product_ids: [],
-    products_cache: [],
-    created_at: now,
-    updated_at: now,
-  };
-}
-
-function itemToSnapshot(it: AdminContentListItem): ProductSnapshot {
-  return {
-    id: it.id,
-    title: it.title,
-    handle: it.handle,
-    url: it.handle ? `/products/${it.handle}` : '',
-    description: '',
-    body_html: null,
-    vendor: null,
-    type: null,
-    tags: [],
-    options: [],
-    price: null,
-    price_min: null,
-    price_max: null,
-    price_varies: false,
-    compare_at_price: null,
-    compare_at_price_min: null,
-    compare_at_price_max: null,
-    compare_at_price_varies: false,
-    formatted_price: it.price ?? null,
-    formatted_compare_at_price: null,
-    available: it.available ?? true,
-    published: it.published ?? true,
-    published_at: null,
-    created_at: null,
-    updated_at: null,
-    featured_image: it.thumbnail ?? null,
-    images: [],
-    variants: [],
-    sku: it.sku ?? null,
-  };
-}
-
 interface MainPageProps {
   shopDomain: string | null;
-  /** Chỉ sync URL khi tab Nội dung đang active (tránh ghi đè `view=history`). */
-  urlSyncActive?: boolean;
-  /** true khi đang soạn 1 nội dung (màn toàn trang) — App ẩn sidebar. */
-  onEditorModeChange?: (editing: boolean) => void;
+  contentType: WidgetContentType;
+  target: Pick<ContentTarget, 'id' | 'blogId'>;
+  initialBlockNumber?: number | null;
+  editorState?: ContentEditorState;
 }
 
-function ensureSelectedInItems(
-  baseItems: AdminContentListItem[],
-  selected: Selected | null,
-  contentType: WidgetContentType,
-): AdminContentListItem[] {
-  if (!selected || selected.type !== contentType || !selected.id.trim()) {
-    return baseItems;
-  }
+export function MainPage({ shopDomain, contentType, target, initialBlockNumber = null, editorState }: MainPageProps) {
+  const { go } = useCarriedNavigation();
+  const openHintRef = useRef({ editorState, initialBlockNumber });
+  const [opening, setOpening] = useState(true);
 
-  const next: AdminContentListItem[] = [];
-  const seen = new Set<string>();
-  let hasSelected = false;
-
-  for (const it of baseItems) {
-    if (seen.has(it.id)) continue;
-    seen.add(it.id);
-    if (it.id === selected.id) hasSelected = true;
-    next.push(it);
-  }
-
-  if (!hasSelected) {
-    next.unshift({
-      id: selected.id,
-      title: selected.title?.trim() || `#${selected.id}`,
-      handle: selected.handle ?? '',
-      blog_id: selected.blog_id,
-      blog_handle: selected.blog_handle,
-      thumbnail: selected.thumbnail ?? undefined,
-    });
-  }
-
-  return next;
-}
-
-export function MainPage({ shopDomain, urlSyncActive = true, onEditorModeChange }: MainPageProps) {
-  const [pendingDeepLink, setPendingDeepLink] = useState(() => {
-    if (typeof window === 'undefined') return null;
-    return parseHaravanAppLinkContext(window.location.search);
-  });
-
-  /** Sau OAuth redirect URL có product_id/… — đồng bộ lại (tránh state cũ null). */
-  useEffect(() => {
-    const ctx = parseHaravanAppLinkContext(window.location.search);
-    if (!ctx) return;
-    setPendingDeepLink((prev) => {
-      if (prev?.type === ctx.type && prev.id === ctx.id && prev.blog_id === ctx.blog_id) return prev;
-      return ctx;
-    });
-  }, []);
-
-  const { config, configuredBlocks, reload: reloadConfig } = useConfig();
-  const maxBlocks = config?.max_blocks_per_content ?? 5;
-  const maxProducts = config?.max_products_per_block ?? 15;
-
-  const [contentType, setContentType] = useState<WidgetContentType>(() => {
-    if (typeof window === 'undefined') return ContentType.Article;
-    return parseWidgetContentTypeFromSearch(window.location.search) ?? ContentType.Article;
-  });
-  const [search, setSearch] = useState('');
-  const debouncedSearch = useDebouncedValue(search, 300);
-  const [items, setItems] = useState<AdminContentListItem[]>([]);
-  const [page, setPage] = useState(1);
-  const [hasMore, setHasMore] = useState(true);
-  const [listLoading, setListLoading] = useState(false);
-  const [configuredListOpen, setConfiguredListOpen] = useState(false);
-  const [configuredBlocksHint, setConfiguredBlocksHint] = useState(false);
-  const [configuredRefreshToken, setConfiguredRefreshToken] = useState(0);
-
-  const hasConfiguredBlocks = configuredBlocks[contentType] || configuredBlocksHint;
+  const { config, reload: reloadConfig } = useConfig();
+  const { plan, reload: reloadPlan } = usePlan();
+  const readOnly = isPlanLocked(plan);
+  const maxBlocks = config?.max_blocks_per_content ?? WIDGET_DEFAULTS.MAX_BLOCKS_PER_CONTENT;
+  const maxProducts = config?.max_products_per_block ?? WIDGET_DEFAULTS.MAX_PRODUCTS_PER_BLOCK;
 
   const [selected, setSelected] = useState<Selected | null>(null);
-  const selectedRef = useRef<Selected | null>(null);
 
   const [blocks, setBlocks] = useState<WidgetBlockRow[]>([]);
   /** DB trống nhưng Haravan body_html vẫn còn placeholder/comment widget. */
   const [haravanHasStaleWidget, setHaravanHasStaleWidget] = useState(false);
   const [staleWidgetGateOpen, setStaleWidgetGateOpen] = useState(false);
-  const staleCleanPendingRef = useRef<
-    { kind: 'addBlock' } | { kind: 'addProduct'; item: AdminContentListItem } | null
-  >(null);
+  const staleCleanPendingRef = useRef(false);
   const [activeBlockId, setActiveBlockId] = useState<string | null>(null);
+  const [scrollRequest, setScrollRequest] = useState<BlockScrollRequest | null>(null);
   const [persistedSig, setPersistedSig] = useState('');
   const [addBlockGate, setAddBlockGate] = useState<{ stt: number } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -234,16 +91,6 @@ export function MainPage({ shopDomain, urlSyncActive = true, onEditorModeChange 
     ? `https://${shopDomain.replace(/^https?:\/\//i, '').replace(/\/$/, '')}`
     : undefined;
 
-  const [productSearch, setProductSearch] = useState('');
-  const debouncedProductSearch = useDebouncedValue(productSearch, 300);
-  const [products, setProducts] = useState<AdminContentListItem[]>([]);
-  const [productPage, setProductPage] = useState(1);
-  const [productHasMore, setProductHasMore] = useState(true);
-  const [productLoading, setProductLoading] = useState(false);
-  const [productCollections, setProductCollections] = useState<ProductCustomCollectionItem[]>([]);
-  const [productCollectionsLoading, setProductCollectionsLoading] = useState(false);
-  const [productCollectionId, setProductCollectionId] = useState('');
-
   const [confirm, setConfirm] = useState<{
     title: string;
     message: string;
@@ -252,7 +99,6 @@ export function MainPage({ shopDomain, urlSyncActive = true, onEditorModeChange 
 
   const [toast, setToast] = useState<string | null>(null);
   const [toastVariant, setToastVariant] = useState<ToastVariant>('info');
-  const [pickerFlashProductId, setPickerFlashProductId] = useState<string | null>(null);
   const dismissToast = useCallback(() => {
     setToast(null);
     setToastVariant('info');
@@ -277,98 +123,39 @@ export function MainPage({ shopDomain, urlSyncActive = true, onEditorModeChange 
     [blocks, activeBlockId],
   );
 
-  /** Layout: reset page/items trước passive effects của con (IntersectionObserver), tránh fetch sai `page` và sentinel kích hoạt load-more khi `page` còn stale. */
-  useLayoutEffect(() => {
-    setPage(1);
-    setItems([]);
-    setHasMore(true);
-  }, [contentType, debouncedSearch]);
+  const activeBlockIndex = useMemo(
+    () => (activeBlock ? Math.max(0, blocks.findIndex((b) => b.id === activeBlock.id)) : 0),
+    [blocks, activeBlock],
+  );
 
-  useEffect(() => {
-    setConfiguredListOpen(false);
-    setConfiguredBlocksHint(false);
-  }, [contentType]);
+  const usedProductIds = useMemo(() => new Set(blocks.flatMap((b) => b.product_ids)), [blocks]);
 
-  const contentListScrollEnabled = items.length > 0 && !listLoading;
-  const productPickerScrollEnabled = products.length > 0 && !productLoading;
+  const suggestionContent = useMemo(
+    () => (selected ? { type: selected.type, id: selected.id, blogId: requiresBlogId(selected.type) ? selected.blog_id : undefined } : null),
+    [selected],
+  );
 
-  useEffect(() => {
-    selectedRef.current = selected;
-  }, [selected]);
+  const suggestions = useProductSuggestions({
+    enabled: !opening && selected != null && activeBlock != null && activeBlock.product_ids.length === 0,
+    content: suggestionContent,
+    excludeIds: usedProductIds,
+    refreshKey: persistedSig,
+  });
 
-  useEffect(() => {
-    const ctrl = new AbortController();
-    void (async () => {
-      setListLoading(true);
-      const r = await listContents({ type: contentType, page, q: debouncedSearch, signal: ctrl.signal });
-      if (ctrl.signal.aborted) return;
-      if (r.ok && r.data) {
-        const fetched = r.data.items;
-        setItems((prev) =>
-          ensureSelectedInItems(page === 1 ? fetched : [...prev, ...fetched], selectedRef.current, contentType),
-        );
-        setHasMore(Boolean(r.data.has_more));
-      } else {
-        if (page === 1) setItems([]);
-        setHasMore(false);
-      }
-      setListLoading(false);
-    })();
-    return () => ctrl.abort();
-  }, [contentType, debouncedSearch, page]);
-
-  useLayoutEffect(() => {
-    setProductPage(1);
-    setProducts([]);
-    setProductHasMore(true);
-  }, [debouncedProductSearch, productCollectionId]);
-
-  useEffect(() => {
-    const ctrl = new AbortController();
-    void (async () => {
-      setProductCollectionsLoading(true);
-      const r = await listProductCollections(ctrl.signal);
-      if (ctrl.signal.aborted) return;
-      setProductCollections(r.ok && Array.isArray(r.data?.items) ? r.data.items : []);
-      setProductCollectionsLoading(false);
-    })();
-    return () => ctrl.abort();
-  }, []);
-
-  useEffect(() => {
-    const ctrl = new AbortController();
-    void (async () => {
-      setProductLoading(true);
-      const r = await listProducts({
-        page: productPage,
-        q: debouncedProductSearch,
-        collectionId: productCollectionId,
-        signal: ctrl.signal,
-      });
-      if (ctrl.signal.aborted) return;
-      if (r.ok && r.data) {
-        const fetched = r.data.items;
-        setProducts((prev) => (productPage === 1 ? fetched : [...prev, ...fetched]));
-        setProductHasMore(Boolean(r.data.has_more));
-      } else {
-        if (productPage === 1) setProducts([]);
-        setProductHasMore(false);
-      }
-      setProductLoading(false);
-    })();
-    return () => ctrl.abort();
-  }, [debouncedProductSearch, productPage, productCollectionId]);
+  useBlockUrlSync({ ready: !opening && selected != null, blockCount: blocks.length, activeBlockIndex });
 
   const loadDetail = useCallback(
-    async (item: AdminContentListItem) => {
-      const r = await getContentDetail({ type: contentType, id: item.id, blogId: item.blog_id });
+    async ({ id, blogId }: { id: string; blogId?: string }) => {
+      const r = await getContentDetail({ type: contentType, id, blogId });
       return r.ok ? (r.data ?? null) : null;
     },
     [contentType],
   );
 
-  const loadBlocks = useCallback(async (sel: Selected) => {
+  const loadBlocks = useCallback(
+    async (sel: Selected, { preferredBlockNumber, isStale }: { preferredBlockNumber: number | null; isStale: () => boolean }) => {
     const r = await getBlocks({ type: sel.type, id: sel.id, blogId: sel.blog_id });
+    if (isStale()) return;
     const setEmpty = (staleOnHaravan?: boolean) => {
       setBlocks([]);
       setActiveBlockId(null);
@@ -383,78 +170,49 @@ export function MainPage({ shopDomain, urlSyncActive = true, onEditorModeChange 
     let list = j.blocks ?? [];
     if (list.length > 0) {
       list = await hydrateBlocksViaAdminApi(list);
+      if (isStale()) return;
     }
     if (list.length === 0) {
       setEmpty(Boolean(j.haravan_has_widget_markup));
     } else {
       setHaravanHasStaleWidget(false);
       setBlocks(list);
-      setActiveBlockId(list[0]?.id ?? null);
+      const preferred = preferredBlockNumber != null ? list[preferredBlockNumber - 1] : undefined;
+      setActiveBlockId((preferred ?? list[0])?.id ?? null);
       setPersistedSig(serializeBlocksSignature(list));
-      setConfiguredBlocksHint(true);
     }
-  }, []);
-
-  const onSelectContent = useCallback(
-    async (item: AdminContentListItem) => {
-      setAddBlockGate(null);
-      setStaleWidgetGateOpen(false);
-      staleCleanPendingRef.current = null;
-      setBlocks([]);
-      setHaravanHasStaleWidget(false);
-      setPersistedSig(serializeBlocksSignature([]));
-      const detail = await loadDetail(item);
-      const sel: Selected = {
-        type: contentType,
-        id: item.id,
-        blog_id: item.blog_id ?? detail?.blog_id,
-        blog_handle: detail?.blog_handle ?? item.blog_handle,
-        handle: detail?.handle ?? item.handle,
-        title: detail?.title ?? item.title,
-        body_html: detail?.body_html ?? '',
-        thumbnail: item.thumbnail ?? null,
-      };
-      setSelected(sel);
-      await loadBlocks(sel);
     },
-    [contentType, loadDetail, loadBlocks],
+    [],
   );
 
-  useEffect(() => {
-    if (!pendingDeepLink) return;
-    if (contentType !== pendingDeepLink.type) {
-      setContentType(pendingDeepLink.type);
-      return;
-    }
-
-    setPendingDeepLink(null);
-    void onSelectContent({
-      id: pendingDeepLink.id,
-      title: '',
-      handle: '',
-      ...(pendingDeepLink.blog_id ? { blog_id: pendingDeepLink.blog_id } : {}),
-    });
-  }, [contentType, pendingDeepLink, onSelectContent]);
+  const targetId = target.id;
+  const targetBlogId = target.blogId;
 
   useEffect(() => {
-    if (!urlSyncActive || typeof window === 'undefined') return;
-    const contentPayload = selected
-      ? {
-          type: selected.type,
-          id: selected.id,
-          blog_id: selected.blog_id,
-        }
-      : parseHaravanAppLinkContext(window.location.search);
-    if (!contentPayload?.id) return;
-    const nextSearch = buildHaravanAppLinkSearch(window.location.search, {
-      type: contentPayload.type,
-      id: contentPayload.id,
-      blog_id: 'blog_id' in contentPayload ? contentPayload.blog_id : undefined,
-    });
-    if (nextSearch === window.location.search) return;
-    const nextUrl = `${window.location.pathname}${nextSearch}${window.location.hash}`;
-    window.history.replaceState(null, '', nextUrl);
-  }, [urlSyncActive, contentType, selected]);
+    let stale = false;
+    const isStale = () => stale;
+    const hint = openHintRef.current;
+    void (async () => {
+      const detail = await loadDetail({ id: targetId, blogId: targetBlogId });
+      if (stale) return;
+      const sel: Selected = {
+        type: contentType,
+        id: targetId,
+        blog_id: targetBlogId ?? detail?.blog_id,
+        blog_handle: detail?.blog_handle ?? hint.editorState?.blogHandle,
+        handle: detail?.handle ?? hint.editorState?.handle ?? '',
+        title: detail?.title ?? hint.editorState?.title ?? '',
+        body_html: detail?.body_html ?? '',
+        thumbnail: hint.editorState?.thumbnail ?? null,
+      };
+      setSelected(sel);
+      await loadBlocks(sel, { preferredBlockNumber: hint.initialBlockNumber, isStale });
+      if (!stale) setOpening(false);
+    })();
+    return () => {
+      stale = true;
+    };
+  }, [targetId, targetBlogId, contentType, loadDetail, loadBlocks]);
 
   useEffect(() => {
     if (!selected) return;
@@ -465,47 +223,14 @@ export function MainPage({ shopDomain, urlSyncActive = true, onEditorModeChange 
   }, [positionOptions, selected]);
 
   const changeBlock = useCallback((id: string, next: WidgetBlockRow) => {
+    if (readOnly) return;
     setBlocks((prev) => prev.map((b) => (b.id === id ? next : b)));
-  }, []);
-
-  const applyStaleCleanPending = useCallback(
-    async (list: WidgetBlockRow[]) => {
-      const pending = staleCleanPendingRef.current;
-      if (!pending || !selected) return;
-      staleCleanPendingRef.current = null;
-      setStaleWidgetGateOpen(false);
-
-      if (pending.kind === 'addBlock') {
-        const nb = emptyBlock(list.length, selected.type, selected.id);
-        setBlocks([...list, nb]);
-        setActiveBlockId(nb.id);
-        return;
-      }
-
-      setGlobalLoading(true);
-      try {
-        const snapFull = await fetchProductSnapshot(pending.item.id);
-        const snap = snapFull ?? itemToSnapshot(pending.item);
-        const nb: WidgetBlockRow = {
-          ...emptyBlock(0, selected.type, selected.id),
-          product_ids: [pending.item.id],
-          products_cache: [snap],
-        };
-        setBlocks([nb]);
-        setActiveBlockId(nb.id);
-        setPickerFlashProductId(pending.item.id);
-        window.setTimeout(() => setPickerFlashProductId(null), 900);
-      } finally {
-        setGlobalLoading(false);
-      }
-    },
-    [selected],
-  );
+  }, [readOnly]);
 
   const tryAddBlock = useCallback(() => {
-    if (!selected || blocks.length >= maxBlocks) return;
+    if (!selected || readOnly || blocks.length >= maxBlocks) return;
     if (blocks.length === 0 && haravanHasStaleWidget) {
-      staleCleanPendingRef.current = { kind: 'addBlock' };
+      staleCleanPendingRef.current = true;
       setStaleWidgetGateOpen(true);
       return;
     }
@@ -513,10 +238,12 @@ export function MainPage({ shopDomain, urlSyncActive = true, onEditorModeChange 
       setAddBlockGate({ stt: findFirstUnsavedExistingBlockStt(blocks, persistedSig) });
       return;
     }
-    const nb = emptyBlock(blocks.length, selected.type, selected.id);
+    const position = firstFreePosition({ positions: positionOptions.map((option) => option.value), taken: blocks.map((block) => block.position) });
+    const nb = { ...emptyBlock(blocks.length, selected.type, selected.id), position };
     setBlocks((prev) => [...prev, nb]);
     setActiveBlockId(nb.id);
-  }, [selected, blocks, maxBlocks, persistedSig, haravanHasStaleWidget]);
+    setScrollRequest({ blockId: nb.id, stamp: Date.now() });
+  }, [selected, readOnly, blocks, maxBlocks, persistedSig, haravanHasStaleWidget, positionOptions]);
 
   const onReviewUnsavedBeforeAdd = useCallback(() => {
     if (!addBlockGate) return;
@@ -531,17 +258,14 @@ export function MainPage({ shopDomain, urlSyncActive = true, onEditorModeChange 
 
   const saveBlocks = useCallback(
     async (opts?: { thenAddBlock?: boolean; blocksOverride?: WidgetBlockRow[]; silent?: boolean }) => {
-      if (!selected) return;
+      if (!selected || readOnly) return;
       const blocksToSave = opts?.blocksOverride ?? blocks;
+      const content = { type: selected.type, id: selected.id, blogId: requiresBlogId(selected.type) ? selected.blog_id : undefined };
       setSaving(true);
       setGlobalLoading(true);
       try {
-        const payload: SaveBlocksRequest = {
-          content_type: selected.type,
-          content_id: selected.id,
+        const body: SaveBlocksRequest = {
           content_title: selected.title,
-          content_thumbnail: normalizeHaravanImageUrl(selected.thumbnail) ?? undefined,
-          blog_id: requiresBlogId(selected.type) ? selected.blog_id : undefined,
           blocks: blocksToSave.map((b, i) => ({
             block_index: i,
             title: b.title,
@@ -555,7 +279,7 @@ export function MainPage({ shopDomain, urlSyncActive = true, onEditorModeChange 
             product_ids: b.product_ids,
           })),
         };
-        const r = await saveContentBlocks(payload);
+        const r = await saveContentBlocks({ content, body });
         if (r.ok && r.data) {
           const j = r.data;
           let list = j.blocks ?? [];
@@ -575,13 +299,7 @@ export function MainPage({ shopDomain, urlSyncActive = true, onEditorModeChange 
           /** Body Haravan đã chèn placeholder (hoặc iframe cũ) — refetch để strip/inject preview khớp. */
           let refreshedBodyHtml: string | undefined;
           try {
-            const detail = await loadDetail({
-              id: selected.id,
-              title: selected.title,
-              handle: selected.handle,
-              blog_id: selected.blog_id,
-              blog_handle: selected.blog_handle,
-            });
+            const detail = await loadDetail({ id: selected.id, blogId: selected.blog_id });
             if (detail) {
               refreshedBodyHtml = detail.body_html;
               setSelected((s) =>
@@ -604,9 +322,12 @@ export function MainPage({ shopDomain, urlSyncActive = true, onEditorModeChange 
           }
 
           setPersistedSig(serializeBlocksSignature(list));
+          for (const prefix of [CONTENT_LIST_KEY_PREFIX, CONTENT_COUNTS_KEY, DASHBOARD_KEY, HISTORY_KEY_PREFIX]) invalidateSWR(prefix);
           setAddBlockGate(null);
-          if (!markupStillOnHaravan && staleCleanPendingRef.current) {
-            await applyStaleCleanPending(list);
+          const addAfterCleaning = !markupStillOnHaravan && staleCleanPendingRef.current;
+          if (addAfterCleaning) {
+            staleCleanPendingRef.current = false;
+            setStaleWidgetGateOpen(false);
           }
           if (j.history_error && !opts?.silent) {
             showToast(
@@ -646,17 +367,19 @@ export function MainPage({ shopDomain, urlSyncActive = true, onEditorModeChange 
               );
             }
           }
-          if (opts?.thenAddBlock) {
+          if (opts?.thenAddBlock || addAfterCleaning) {
             const nb = emptyBlock(list.length, selected.type, selected.id);
             setBlocks([...list, nb]);
             setActiveBlockId(nb.id);
           } else {
             setBlocks(list);
-            setActiveBlockId(list[0]?.id ?? null);
+            const keepIndex = opts?.blocksOverride ? 0 : activeBlockIndex;
+            setActiveBlockId((list[keepIndex] ?? list[0])?.id ?? null);
           }
-          setConfiguredBlocksHint(list.length > 0);
-          setConfiguredRefreshToken((t) => t + 1);
           void reloadConfig({ silent: true });
+        } else if (r.serverError === ApiErrorCode.PlanLocked) {
+          showToast('Đang khoá chỉnh sửa. Thanh toán để tiếp tục.', 'warning');
+          void reloadPlan();
         } else {
           showToast('Lưu thất bại.', 'error');
         }
@@ -665,11 +388,12 @@ export function MainPage({ shopDomain, urlSyncActive = true, onEditorModeChange 
         setGlobalLoading(false);
       }
     },
-    [selected, blocks, showToast, loadDetail, applyStaleCleanPending, reloadConfig],
+    [selected, readOnly, blocks, activeBlockIndex, showToast, loadDetail, reloadConfig, reloadPlan],
   );
 
   const deleteBlock = useCallback(
     (id: string) => {
+      if (readOnly) return;
       setConfirm({
         title: 'Xóa block',
         message: 'Khi xóa block, tất cả sản phẩm trong block cũng sẽ mất. Bạn có chắc không?',
@@ -686,7 +410,7 @@ export function MainPage({ shopDomain, urlSyncActive = true, onEditorModeChange 
         },
       });
     },
-    [selected, blocks, saveBlocks],
+    [selected, readOnly, blocks, saveBlocks],
   );
 
   const cleanHaravanStaleWidget = useCallback(() => {
@@ -710,78 +434,46 @@ export function MainPage({ shopDomain, urlSyncActive = true, onEditorModeChange 
   }, [selected, blocks.length, selected?.body_html]);
 
   const addProductToActive = useCallback(
-    async (it: AdminContentListItem) => {
-      if (!selected) {
-        showToast('Chọn một nội dung ở cột trái trước.', 'warning');
+    (item: AdminContentListItem) => {
+      if (readOnly) return;
+      if (!activeBlock) {
+        showToast('Chọn một block ở dàn bài hoặc trong xem trước.', 'warning');
         return;
       }
-      if (blocks.length === 0 && haravanHasStaleWidget) {
-        staleCleanPendingRef.current = { kind: 'addProduct', item: it };
-        setStaleWidgetGateOpen(true);
-        return;
-      }
-      let targetBlockId: string | null = null;
-      if (blocks.length > 0) {
-        const bid = activeBlock?.id;
-        if (!bid) {
-          showToast('Chọn block (dropdown Block 1 / 2… hoặc nhấn vào block trong xem trước).', 'warning');
-          return;
-        }
-        if ((activeBlock?.product_ids.length ?? 0) >= maxProducts) {
-          showToast('Block đã đủ số sản phẩm tối đa.', 'warning');
-          return;
-        }
-        if (activeBlock?.product_ids.includes(it.id)) {
-          showToast('Sản phẩm đã có trong block.', 'warning');
-          return;
-        }
-        targetBlockId = bid;
-      }
+      const blockId = activeBlock.id;
+      const canAdd = (b: WidgetBlockRow) =>
+        !b.product_ids.includes(item.id) && remainingProductSlots(maxProducts, b.product_ids.length) > 0;
+      if (!canAdd(activeBlock)) return;
 
-      setGlobalLoading(true);
-      try {
-        const snapFull = await fetchProductSnapshot(it.id);
-        const snap = snapFull ?? itemToSnapshot(it);
+      setBlocks((prev) =>
+        prev.map((b) =>
+          b.id !== blockId || !canAdd(b)
+            ? b
+            : {
+                ...b,
+                product_ids: [...b.product_ids, item.id],
+                products_cache: [...b.products_cache, itemToSnapshot(item)],
+              },
+        ),
+      );
 
-        if (blocks.length === 0) {
-          const nb: WidgetBlockRow = {
-            ...emptyBlock(0, selected.type, selected.id),
-            product_ids: [it.id],
-            products_cache: [snap],
-          };
-          setBlocks([nb]);
-          setActiveBlockId(nb.id);
-          setPickerFlashProductId(it.id);
-          window.setTimeout(() => setPickerFlashProductId(null), 900);
-          return;
-        }
-        if (!targetBlockId) return;
-        const bid = targetBlockId;
-        let added = false;
+      void (async () => {
+        const [snapshot] = await fetchProductSnapshots([item.id]);
+        if (!snapshot) return;
         setBlocks((prev) =>
-          prev.map((b) => {
-            if (b.id !== bid) return b;
-            if (b.product_ids.includes(it.id) || b.product_ids.length >= maxProducts) return b;
-            added = true;
-            return {
-              ...b,
-              product_ids: [...b.product_ids, it.id],
-              products_cache: [...b.products_cache, snap],
-            };
-          }),
+          prev.map((b) =>
+            b.id !== blockId
+              ? b
+              : { ...b, products_cache: b.products_cache.map((p) => (String(p.id) === item.id ? snapshot : p)) },
+          ),
         );
-        if (added) {
-          setPickerFlashProductId(it.id);
-          window.setTimeout(() => setPickerFlashProductId(null), 900);
-        }
-      } finally {
-        setGlobalLoading(false);
-      }
+      })();
     },
-    [selected, blocks, activeBlock, maxProducts, showToast, haravanHasStaleWidget],
+    [activeBlock, readOnly, maxProducts, showToast],
   );
 
   const removeProductFromBlock = useCallback((blockId: string, productId: string) => {
+    if (readOnly) return;
     setBlocks((prev) =>
       prev.map((b) =>
         b.id !== blockId
@@ -793,61 +485,22 @@ export function MainPage({ shopDomain, urlSyncActive = true, onEditorModeChange 
             },
       ),
     );
-  }, []);
+  }, [readOnly]);
 
   const reorderProductsInBlock = useCallback((blockId: string, from: number, to: number) => {
-    if (from === to) return;
+    if (readOnly) return;
     setBlocks((prev) =>
-      prev.map((b) => {
-        if (b.id !== blockId) return b;
-        const ids = [...b.product_ids];
-        const caches = [...b.products_cache];
-        const [pid] = ids.splice(from, 1);
-        ids.splice(to, 0, pid);
-        const [snap] = caches.splice(from, 1);
-        caches.splice(to, 0, snap);
-        return { ...b, product_ids: ids, products_cache: caches };
-      }),
+      prev.map((b) =>
+        b.id !== blockId
+          ? b
+          : {
+              ...b,
+              product_ids: moveItem(b.product_ids, from, to),
+              products_cache: moveItem(b.products_cache, from, to),
+            },
+      ),
     );
-  }, []);
-
-  const clearBlockProducts = useCallback(
-    (blockId: string) => {
-      setConfirm({
-        title: 'Xóa tất cả',
-        message:
-          'Xóa block này khỏi nội dung? Toàn bộ sản phẩm trong block sẽ bị xóa và thay đổi được lưu ngay lên hệ thống.',
-        onOk: () => {
-          setConfirm(null);
-          if (!selected) return;
-          const remaining = blocks.filter((b) => b.id !== blockId);
-          setBlocks(remaining);
-          setActiveBlockId((cur) => {
-            if (cur !== blockId) return cur;
-            return remaining[0]?.id ?? null;
-          });
-          void saveBlocks({ blocksOverride: remaining });
-        },
-      });
-    },
-    [selected, blocks, saveBlocks],
-  );
-
-  const blockProductIds = useMemo(() => new Set(activeBlock?.product_ids ?? []), [activeBlock]);
-
-  /** Map productId → list block_index chứa SP — dùng để render badge "Block N" trong picker. */
-  const productBlockMap = useMemo<Map<string, number[]>>(() => {
-    const map = new Map<string, number[]>();
-    blocks.forEach((b, i) => {
-      const bi = b.block_index ?? i;
-      b.product_ids.forEach((pid) => {
-        const cur = map.get(pid);
-        if (cur) cur.push(bi);
-        else map.set(pid, [bi]);
-      });
-    });
-    return map;
-  }, [blocks]);
+  }, [readOnly]);
 
   const contentPreviewFlags = useMemo(
     () => ({
@@ -902,176 +555,97 @@ export function MainPage({ shopDomain, urlSyncActive = true, onEditorModeChange 
     [shopDomain, selected],
   );
 
-  const activeBlockIndex = useMemo(() => {
-    if (!activeBlock) return 0;
-    return Math.max(0, blocks.findIndex((b) => b.id === activeBlock.id));
-  }, [blocks, activeBlock]);
-
-  useEffect(() => {
-    onEditorModeChange?.(selected != null);
-  }, [selected, onEditorModeChange]);
-
-  /** Về danh sách: bỏ nội dung đang soạn khỏi state + URL (giữ loại nội dung) — tải lại trang không mở lại nội dung. */
-  const leaveEditor = useCallback(() => {
-    setSelected(null);
-    setBlocks([]);
-    setActiveBlockId(null);
-    setAddBlockGate(null);
-    setHaravanHasStaleWidget(false);
-    setPersistedSig(serializeBlocksSignature([]));
-    const nextSearch = buildHaravanAppLinkSearch(window.location.search, { type: contentType });
-    window.history.replaceState(null, '', `${window.location.pathname}${nextSearch}${window.location.hash}`);
-  }, [contentType]);
-
   const closeEditor = useCallback(() => {
-    if (!blocksDirty) {
-      leaveEditor();
-      return;
-    }
-    setConfirm({
-      title: 'Rời màn soạn?',
-      message: 'Các thay đổi chưa lưu trên nội dung này sẽ bị mất.',
-      onOk: () => {
-        setConfirm(null);
-        leaveEditor();
-      },
-    });
-  }, [blocksDirty, leaveEditor]);
+    go(contentListPath(contentType));
+  }, [contentType, go]);
+
+  const shouldBlockLeave = useCallback<BlockerFunction>(
+    ({ currentLocation, nextLocation }) => !opening && blocksDirty && currentLocation.pathname !== nextLocation.pathname,
+    [opening, blocksDirty],
+  );
+  const leaveBlocker = useBlocker(shouldBlockLeave);
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      <LoadingOverlay show={saving || globalLoading} />
+    <div className="flex h-full min-h-0 flex-col bg-background">
+      <LoadingOverlay show={saving || globalLoading || opening} />
       {selected ? (
         <>
-          <EditorToolbar
+          <EditorTopBar
             title={selected.title}
-            typeLabel={contentTypeLabel(selected.type)}
+            subtitle={[contentTypeLabel(selected.type), selected.blog_handle].filter(Boolean).join(' / ')}
             dirty={blocksDirty}
             saving={saving}
             onSave={() => void saveBlocks()}
             onBack={closeEditor}
             liveStorefrontUrl={liveStorefrontUrl}
             haravanAdminEditUrl={haravanAdminEditUrl}
+            readOnly={readOnly}
           />
-          <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[minmax(0,1fr)_420px] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
+          <div className="grid min-h-0 flex-1 grid-cols-1 overflow-y-auto lg:grid-cols-[260px_minmax(0,1fr)_380px] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
+          <BlockList
+            blocks={blocks}
+            activeBlockId={activeBlock?.id ?? null}
+            maxBlocks={maxBlocks}
+            saving={saving}
+            canSave={blocksDirty}
+            addBlockGate={addBlockGate}
+            haravanHasStaleWidget={haravanHasStaleWidget}
+            readOnly={readOnly}
+            onSelectBlock={setActiveBlockId}
+            onDeleteBlock={deleteBlock}
+            onAddBlock={tryAddBlock}
+            onSaveBeforeAdd={() => void saveBlocks({ thenAddBlock: true })}
+            onReviewBeforeAdd={onReviewUnsavedBeforeAdd}
+            onCleanStaleWidget={cleanHaravanStaleWidget}
+          />
             <ContentPreview
               bodyHtml={selected.body_html}
               blocks={blocks}
+              scrollRequest={scrollRequest}
               previewFlags={contentPreviewFlags}
               activeBlockId={activeBlockId}
               onActiveBlock={setActiveBlockId}
               positionOptions={positionOptions}
               onChangeBlock={changeBlock}
+              onDeleteBlock={deleteBlock}
+              readOnly={readOnly}
               previewAppearance={
                 config
                   ? {
-                      primaryColor: config.primary_color?.trim() || '#1d9e75',
+                      primaryColor: config.primary_color?.trim() || DEFAULT_PREVIEW_COLOR,
                       fontFamily: resolveWidgetFontFamily(config.font_import_url, config.font_family) || undefined,
                     }
                   : null
               }
             />
-            <div className="flex min-h-0 flex-col border-slate-200 bg-white lg:overflow-y-auto lg:border-l">
-              <BlockInspector
-                blocks={blocks}
-                activeBlock={activeBlock}
-                onActiveBlock={setActiveBlockId}
-                maxBlocks={maxBlocks}
-                onAddBlock={tryAddBlock}
-                onChangeBlock={changeBlock}
-                onDeleteBlock={deleteBlock}
-                positionOptions={positionOptions}
-                saving={saving}
-                canSave={blocksDirty}
-                addBlockGate={addBlockGate}
-                onSaveUnsavedBeforeAdd={() => void saveBlocks({ thenAddBlock: true })}
-                onReviewUnsavedBeforeAdd={onReviewUnsavedBeforeAdd}
-                haravanHasStaleWidget={haravanHasStaleWidget}
-                onCleanHaravanStaleWidget={cleanHaravanStaleWidget}
-              />
-              <div className="flex min-h-[480px] flex-1 flex-col">
-                <ProductPicker
-                  search={productSearch}
-                  onSearchChange={setProductSearch}
-                  collections={productCollections}
-                  collectionId={productCollectionId}
-                  onCollectionChange={setProductCollectionId}
-                  collectionsLoading={productCollectionsLoading}
-                  items={products}
-                  loading={productLoading}
-                  hasMore={productHasMore}
-                  infiniteScrollEnabled={productPickerScrollEnabled}
-                  onLoadMore={() => {
-                    if (!productLoading && productHasMore) setProductPage((p) => p + 1);
-                  }}
-                  onAdd={addProductToActive}
-                  blockProductIds={blockProductIds}
-                  blockFull={(activeBlock?.product_ids.length ?? 0) >= maxProducts}
-                  flashProductId={pickerFlashProductId}
-                  productBlockMap={productBlockMap}
-                  showSelectedProducts={blocks.length > 0}
-                  selectedBlockIndex1={activeBlockIndex + 1}
-                  selectedInBlock={activeBlock?.products_cache ?? []}
-                  maxProductsPerBlock={maxProducts}
-                  onRemoveFromBlock={(pid) => {
-                    if (activeBlock) removeProductFromBlock(activeBlock.id, pid);
-                  }}
-                  onReorderInBlock={(from, to) => {
-                    if (activeBlock) reorderProductsInBlock(activeBlock.id, from, to);
-                  }}
-                  onClearBlockProducts={() => {
-                    if (activeBlock) clearBlockProducts(activeBlock.id);
-                  }}
-                />
-              </div>
-            </div>
+            <BlockDetailPanel
+              block={activeBlock}
+              ordinal={activeBlockIndex + 1}
+              positionOptions={positionOptions}
+              maxProducts={maxProducts}
+              suggestions={suggestions}
+              onAddItem={addProductToActive}
+              readOnly={readOnly}
+              onChange={(next) => activeBlock && changeBlock(activeBlock.id, next)}
+              onDelete={() => activeBlock && deleteBlock(activeBlock.id)}
+              onRemoveProduct={(productId) => activeBlock && removeProductFromBlock(activeBlock.id, productId)}
+              onReorderProducts={(from, to) => activeBlock && reorderProductsInBlock(activeBlock.id, from, to)}
+            />
           </div>
         </>
-      ) : (
-        <div className="mx-auto flex h-full min-h-0 w-full max-w-5xl flex-col px-4 py-6 md:px-8">
-          <h1 className="mb-4 text-2xl font-bold text-slate-900">Nội dung</h1>
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white">
-            {configuredListOpen ? (
-              <ConfiguredContentPanel
-                contentType={contentType}
-                selectedId={null}
-                refreshToken={configuredRefreshToken}
-                onSelect={(it) => {
-                  setConfiguredListOpen(false);
-                  void onSelectContent(it);
-                }}
-                onClose={() => setConfiguredListOpen(false)}
-                onEmpty={() => {
-                  setConfiguredListOpen(false);
-                  setConfiguredBlocksHint(false);
-                  void reloadConfig({ silent: true });
-                }}
-              />
-            ) : (
-              <ContentList
-                contentType={contentType}
-                onContentTypeChange={(t) => {
-                  setContentType(t);
-                  setPage(1);
-                }}
-                search={search}
-                onSearchChange={setSearch}
-                items={items}
-                loading={listLoading}
-                hasMore={hasMore}
-                infiniteScrollEnabled={contentListScrollEnabled}
-                onLoadMore={() => {
-                  if (!listLoading && hasMore) setPage((p) => p + 1);
-                }}
-                onSelect={(it) => void onSelectContent(it)}
-                showConfiguredLink={hasConfiguredBlocks}
-                onViewAllConfigured={() => setConfiguredListOpen(true)}
-              />
-            )}
-          </div>
-        </div>
-      )}
+      ) : null}
 
+      <ConfirmDialog
+        open={leaveBlocker.state === 'blocked'}
+        title="Rời màn soạn?"
+        message="Các thay đổi chưa lưu trên nội dung này sẽ bị mất."
+        onCancel={() => {
+          if (leaveBlocker.state === 'blocked') leaveBlocker.reset();
+        }}
+        onConfirm={() => {
+          if (leaveBlocker.state === 'blocked') leaveBlocker.proceed();
+        }}
+      />
       <ConfirmDialog
         open={confirm != null}
         title={confirm?.title ?? ''}
@@ -1084,7 +658,7 @@ export function MainPage({ shopDomain, urlSyncActive = true, onEditorModeChange 
         saving={saving}
         onClose={() => {
           setStaleWidgetGateOpen(false);
-          staleCleanPendingRef.current = null;
+          staleCleanPendingRef.current = false;
         }}
         onRemove={() => void saveBlocks({ blocksOverride: [] })}
       />

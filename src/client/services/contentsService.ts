@@ -1,24 +1,33 @@
 import { api } from '@/client/lib/apiClient';
-import { ApiRoute } from '@/shared/constants/apiRoutes';
+import { ApiRoute, buildApiPath } from '@/shared/constants/apiRoutes';
 import { requiresBlogId } from '@/shared/constants/contentType';
-import type { AdminConfiguredContentsPage, AdminContentDetail } from '@/shared/types/adminApi';
-import type { AdminContentsResponse, ContentRef, WidgetContentType } from '@/shared/types/widget';
+import type {
+  AdminConfiguredContentsPage,
+  AdminContentCountsResponse,
+  AdminContentDetail,
+  AdminContentListQuery,
+  AdminContentListResponse,
+} from '@/shared/types/adminApi';
+import type { ContentRef, WidgetContentType } from '@/shared/types/widget';
 
 /** Bài viết / trang / sản phẩm Haravan cho cột "Nội dung". */
 
-export interface ListContentsInput {
+export interface ListContentsByTypeInput {
   type: WidgetContentType;
-  page: number;
-  q: string;
+  query: AdminContentListQuery;
   signal?: AbortSignal;
 }
 
-export function listContents({ type, page, q, signal }: ListContentsInput) {
-  return api.get<AdminContentsResponse>(ApiRoute.AdminContents, {
-    query: { type, page, q },
+export function listContentsByType({ type, query, signal }: ListContentsByTypeInput) {
+  return api.get<AdminContentListResponse>(buildApiPath(ApiRoute.AdminContentsByType, { type }), {
+    query: { q: query.q, status: query.status, page: query.page, page_size: query.pageSize },
     signal,
     cache: 'no-store',
   });
+}
+
+export function getContentCounts(signal?: AbortSignal) {
+  return api.get<AdminContentCountsResponse>(ApiRoute.AdminContentCounts, { signal, cache: 'no-store' });
 }
 
 /** Chi tiết 1 nội dung (title, body_html…) để soạn block. */
@@ -39,7 +48,7 @@ export interface ListConfiguredContentsInput {
   pageSize: number;
 }
 
-/** Nội dung đã có block trong app (panel "Đã thiết lập block"). */
+/** Nội dung đã có block trong app. */
 export function listConfiguredContents({ type, page, pageSize }: ListConfiguredContentsInput) {
   return api.get<AdminConfiguredContentsPage>(ApiRoute.AdminContentsWithBlocks, {
     query: { type, page, page_size: pageSize },

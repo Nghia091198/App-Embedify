@@ -191,7 +191,9 @@ function productCard(
       ? `<div class="wg-product-actions">${qvBtnBar}${qtyControl}${cartBtn}${contactBtn}</div>`
       : '';
 
-  return `<div class="wg-product-card" data-product-id="${escapeHtml(p.id)}" data-handle="${escapeHtml(p.handle)}">
+  const cardVariantIds = p.variants.map((v) => v.id).join(',');
+
+  return `<div class="wg-product-card" data-product-id="${escapeHtml(p.id)}" data-handle="${escapeHtml(p.handle)}" data-variant-ids="${escapeHtml(cardVariantIds)}">
     ${badge}
     ${imageBlock}
     ${variantSwatchesHtml}

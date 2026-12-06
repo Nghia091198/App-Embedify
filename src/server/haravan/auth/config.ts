@@ -21,6 +21,8 @@ export const HARAVAN_SCOPES = [
   'com.write_products',
   'com.read_products',
   'com.read_shop',
+  'com.write_discounts',
+  'com.read_discounts',
   'web.write_script_tags',
   'web.read_script_tags',
   'wh_api',

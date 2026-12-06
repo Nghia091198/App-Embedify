@@ -1,3 +1,4 @@
+import type { BlockSettingField } from '../constants/history.js';
 import type { ContentType } from '../constants/contentType.js';
 import type { ThemeRenderMode } from '../constants/themeContract.js';
 
@@ -244,6 +245,11 @@ export interface AdminContentsResponse {
   has_more: boolean;
 }
 
+export interface AdminContentsScanPage extends AdminContentsResponse {
+  truncated: boolean;
+  scanned: number;
+}
+
 /** Nội dung đã cấu hình block (kèm số block) — server trả về, client hiển thị ở ConfiguredContentPanel. */
 export interface AdminConfiguredContentItem extends AdminContentListItem {
   block_count: number;
@@ -275,29 +281,60 @@ export interface ProductHistoryChange {
   to_index?: number;
 }
 
-export interface WidgetBlockHistoryItem {
+export type BlockSettingValue = string | number | null;
+
+export interface BlockSettingChange {
+  type: 'setting_changed';
+  field: BlockSettingField;
+  from: BlockSettingValue;
+  to: BlockSettingValue;
+}
+
+export interface HistoryActor {
+  key: string;
+  name: string | null;
+  email: string | null;
+}
+
+export interface HistoryItem {
   id: string;
   content_type: WidgetContentType;
   content_id: string;
+  content_blog_id: string | null;
   content_title: string;
   action: WidgetBlockHistoryAction;
   block_index: number;
   block_label: string;
-  message: string;
-  content_thumbnail: string | null;
-  actor_name: string | null;
-  actor_email: string | null;
+  actor: HistoryActor | null;
   product_changes: ProductHistoryChange[];
+  setting_changes: BlockSettingChange[];
   created_at: string;
 }
 
-export interface WidgetBlockHistoryListResponse {
-  items: WidgetBlockHistoryItem[];
-  total: number;
-  limit: number;
-  offset: number;
-  /** Mail người thao tác từ shop_info — hover「Thực hiện bởi」 */
-  operator_email?: string | null;
-  /** @deprecated dùng operator_email */
-  shop_email?: string | null;
+export interface AdminHistoryResponse {
+  items: HistoryItem[];
+  next_cursor: string | null;
+  actors?: HistoryActor[];
+}
+
+export interface DashboardStats {
+  contents_with_blocks: Record<WidgetContentType, number>;
+  block_count: number;
+  product_count: number;
+  out_of_stock_count: number;
+}
+
+export interface DashboardAttentionItem {
+  content_type: WidgetContentType;
+  content_id: string;
+  content_blog_id: string | null;
+  title: string | null;
+  out_of_stock_count: number;
+}
+
+export interface AdminDashboardResponse {
+  stats: DashboardStats;
+  attention: DashboardAttentionItem[];
+  recent: HistoryItem[];
+  truncated: boolean;
 }

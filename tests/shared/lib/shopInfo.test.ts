@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   emailFromShopInfo,
   isHaravanServiceEmail,
-  resolveHistoryHoverEmail,
 } from '@/shared/lib/shopInfo.js';
 
 describe('shopInfo', () => {
@@ -20,14 +19,5 @@ describe('shopInfo', () => {
         email: 'contact@store.com',
       }),
     ).toBe('contact@store.com');
-  });
-
-  it('resolveHistoryHoverEmail ưu tiên mail người thao tác', () => {
-    expect(
-      resolveHistoryHoverEmail(
-        'staff@store.com',
-        'app-services-x@s-1.haravan.com',
-      ),
-    ).toBe('staff@store.com');
   });
 });

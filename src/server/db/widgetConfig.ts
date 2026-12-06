@@ -1,7 +1,7 @@
 import { getSupabaseAdmin } from './client.js';
 import { getShopOverride } from '../widget/config/shopOverrides.js';
 import { parseThemeRenderMode, ThemeRenderMode } from '../../shared/constants/themeContract.js';
-import { WIDGET_DEFAULTS } from '../../shared/lib/widgetDefaults.js';
+import { WIDGET_DEFAULTS } from '../../shared/constants/widgetDefaults.js';
 import type { WidgetConfigParsed } from '../../shared/types/widget.js';
 
 const TTL_MS = 60_000;

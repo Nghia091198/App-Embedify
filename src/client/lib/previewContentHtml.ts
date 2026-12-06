@@ -9,6 +9,9 @@ export const PREVIEW_ATTR = {
   BLOCK_ID: 'data-wg-block-id',
   DRAG_HANDLE: 'data-wg-drag-handle',
   MOVE: 'data-wg-move',
+  DELETE: 'data-wg-delete',
+  TITLE_EDIT: 'data-wg-title-edit',
+  TITLE_SAVE: 'data-wg-title-save',
 } as const;
 
 export const MoveDirection = { Up: 'up', Down: 'down' } as const;
@@ -41,7 +44,7 @@ function iconButton(label: string, text: string, attr: string, value: string): H
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className =
-    'inline-flex size-7 items-center justify-center rounded-md text-slate-500 hover:bg-slate-100 hover:text-slate-800';
+    'inline-flex size-7 items-center justify-center rounded-md text-on-surface-variant hover:bg-subtle hover:text-on-surface';
   btn.setAttribute(attr, value);
   btn.setAttribute('aria-label', label);
   btn.title = label;
@@ -49,21 +52,56 @@ function iconButton(label: string, text: string, attr: string, value: string): H
   return btn;
 }
 
-/** Thanh tiêu đề block trong preview: tay nắm kéo + tên + nút lên/xuống. */
+function saveTitleButton(): HTMLButtonElement {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className =
+    'inline-flex size-8 items-center justify-center rounded-lg bg-tone-green-bg text-tone-green-fg hover:opacity-90';
+  btn.style.display = 'none';
+  btn.setAttribute(PREVIEW_ATTR.TITLE_SAVE, '');
+  btn.setAttribute('aria-label', 'Lưu tiêu đề');
+  btn.title = 'Lưu tiêu đề';
+  const icon = document.createElement('span');
+  icon.className = 'material-symbols-rounded select-none leading-none';
+  icon.style.fontSize = '20px';
+  icon.setAttribute('aria-hidden', 'true');
+  icon.textContent = 'save';
+  btn.append(icon);
+  return btn;
+}
+
+function deleteButton(): HTMLButtonElement {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className =
+    'inline-flex size-7 items-center justify-center rounded-md text-on-surface-variant hover:bg-tone-amber-bg hover:text-on-surface';
+  btn.setAttribute(PREVIEW_ATTR.DELETE, '');
+  btn.setAttribute('aria-label', 'Xoá block');
+  btn.title = 'Xoá block';
+  const icon = document.createElement('span');
+  icon.className = 'material-symbols-rounded select-none leading-none';
+  icon.style.fontSize = '18px';
+  icon.setAttribute('aria-hidden', 'true');
+  icon.textContent = 'delete';
+  btn.append(icon);
+  return btn;
+}
+/** Thanh tiêu đề block trong preview: tay nắm kéo + tên + nút lên/xuống/xoá. */
 function blockChrome(ordinal: number): HTMLElement {
   const chrome = document.createElement('div');
   chrome.className =
-    'wg-admin-block-chrome flex min-h-9 items-center gap-2 border-b border-slate-100 bg-white px-2 py-1.5';
+    'wg-admin-block-chrome flex min-h-9 items-center gap-2 border-b border-line bg-surface px-2 py-1.5';
 
   const handle = document.createElement('span');
-  handle.className = 'wg-drag-handle cursor-grab select-none px-1 text-base leading-none text-slate-400 hover:text-slate-700';
+  handle.className = 'wg-drag-handle cursor-grab select-none px-1 text-base leading-none text-on-surface-variant hover:text-on-surface';
   handle.setAttribute(PREVIEW_ATTR.DRAG_HANDLE, '');
   handle.setAttribute('aria-label', 'Kéo để đổi vị trí');
   handle.title = 'Kéo để đổi vị trí';
   handle.textContent = '⠿';
 
   const title = document.createElement('span');
-  title.className = 'flex-1 text-sm font-semibold text-slate-800';
+  title.className = 'flex-1 cursor-text rounded-lg px-2 py-1 text-sm font-semibold text-on-surface hover:bg-hover';
+  title.setAttribute(PREVIEW_ATTR.TITLE_EDIT, '');
   title.textContent = `Block sản phẩm ${ordinal}`;
 
   chrome.append(
@@ -71,6 +109,8 @@ function blockChrome(ordinal: number): HTMLElement {
     title,
     iconButton('Đưa lên 1 vị trí', '↑', PREVIEW_ATTR.MOVE, MoveDirection.Up),
     iconButton('Đưa xuống 1 vị trí', '↓', PREVIEW_ATTR.MOVE, MoveDirection.Down),
+    deleteButton(),
+    saveTitleButton(),
   );
   return chrome;
 }
@@ -118,10 +158,10 @@ export function buildContentPreviewHtml(
   /** Cùng nền với server (prepareBodyForPlacement) → khe `after_p_N` nằm đúng chỗ block sẽ hiện trên shop. */
   const baseArticle = prepareBodyForPlacement(bodyHtml ?? '').trim();
   const host = document.createElement('div');
-  host.className = 'wg-preview-root text-sm text-slate-800';
+  host.className = 'wg-preview-root text-sm text-on-surface';
   host.innerHTML = baseArticle
     ? insertPositionMarkers(baseArticle, slotMarker)
-    : `${slotMarker(POSITION_START)}<p class="text-slate-400">(Trống)</p>${slotMarker(POSITION_END)}`;
+    : `${slotMarker(POSITION_START)}<p class="text-on-surface-variant">(Trống)</p>${slotMarker(POSITION_END)}`;
   rewriteStorefrontLinksForPreview(host, flags.product_link_base);
 
   if (blocks.length === 0) {
@@ -158,9 +198,9 @@ export function buildContentPreviewHtml(
       });
       const wrapper = document.createElement('div');
       wrapper.className =
-        'wg-admin-preview-slot overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm';
+        'wg-admin-preview-slot overflow-hidden rounded-xl border border-outline-variant bg-paper shadow-card';
       if (activeId != null && b.id === activeId) {
-        wrapper.classList.add('ring-1', 'ring-[#1d9e75]/25');
+        wrapper.classList.add('ring-1', 'ring-primary/25');
       }
       wrapper.setAttribute(PREVIEW_ATTR.BLOCK_ID, b.id);
       const body = document.createElement('div');
@@ -178,8 +218,8 @@ export function buildArticleBodyPreviewHtml(bodyHtml: string, flags: PreviewStor
   if (typeof document === 'undefined') return '';
   const baseArticle = stripAllHaravanWidgetSections(bodyHtml ?? '').trim();
   const host = document.createElement('div');
-  host.className = 'wg-preview-root text-sm text-slate-800';
-  host.innerHTML = baseArticle ? baseArticle : '<p class="text-slate-400">(Trống)</p>';
+  host.className = 'wg-preview-root text-sm text-on-surface';
+  host.innerHTML = baseArticle ? baseArticle : '<p class="text-on-surface-variant">(Trống)</p>';
   rewriteStorefrontLinksForPreview(host, flags.product_link_base);
   return host.outerHTML;
 }
@@ -222,8 +262,8 @@ export function buildArticleWithActiveBlockPreviewHtml(
   if (typeof document === 'undefined') return '';
   const baseArticle = stripAllHaravanWidgetSections(bodyHtml ?? '').trim();
   const host = document.createElement('div');
-  host.className = 'wg-preview-root text-sm text-slate-800';
-  host.innerHTML = baseArticle ? baseArticle : '<p class="text-slate-400">(Trống)</p>';
+  host.className = 'wg-preview-root text-sm text-on-surface';
+  host.innerHTML = baseArticle ? baseArticle : '<p class="text-on-surface-variant">(Trống)</p>';
   rewriteStorefrontLinksForPreview(host, flags.product_link_base);
   const inner = renderBlockHtml({
     block_title: block.title,
@@ -248,7 +288,7 @@ export function buildArticleWithActiveBlockPreviewHtml(
     product_link_base: flags.product_link_base,
   });
   const slot = document.createElement('div');
-  slot.className = 'wg-admin-preview-slot mt-4 border-t border-slate-200 pt-4';
+  slot.className = 'wg-admin-preview-slot mt-4 border-t border-outline-variant pt-4';
   slot.innerHTML = inner;
   host.appendChild(slot);
   return host.outerHTML;

@@ -84,6 +84,14 @@ export function useSWRResource<T>({
   const [error, setError] = useState<unknown>(entry.error);
   const [validating, setValidating] = useState<boolean>(Boolean(entry.promise));
   const [loading, setLoading] = useState<boolean>(enabled && !entry.data && !entry.promise);
+  const [syncedEntry, setSyncedEntry] = useState(entry);
+  if (syncedEntry !== entry) {
+    setSyncedEntry(entry);
+    setData(entry.data);
+    setError(entry.error);
+    setValidating(Boolean(entry.promise));
+    setLoading(enabled && !entry.data && !entry.promise);
+  }
 
   useEffect(() => {
     const listener: Listener<T> = (nextEntry) => {
@@ -152,4 +160,10 @@ export function useSWRResource<T>({
   );
 
   return { data, error, loading, validating, revalidate, mutate };
+}
+
+export function invalidateSWR(keyPrefix: string): void {
+  for (const [key, entry] of CACHE) {
+    if (key.startsWith(keyPrefix)) entry.updatedAt = 0;
+  }
 }
