@@ -38,9 +38,9 @@ export default tseslint.config(
       '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
     },
   },
-  // ── Ranh giới client / server / shared / storefront ──────────────────────
+  // ── Ranh giới client / server / shared ──────────────────────
   {
-    files: ['src/client/**/*.{ts,tsx}', 'src/storefront/**/*.ts'],
+    files: ['src/client/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -81,7 +81,7 @@ export default tseslint.config(
         {
           patterns: [
             {
-              group: ['@/client/*', '**/client/**', '@/storefront/*', '**/storefront/**'],
+              group: ['@/client/*', '**/client/**'],
               message: 'Server không được import code giao diện — đưa phần dùng chung sang src/shared.',
             },
           ],
@@ -97,7 +97,7 @@ export default tseslint.config(
         {
           patterns: [
             {
-              group: ['@/client/*', '@/server/*', '@/storefront/*', '**/client/**', '**/server/**', '**/storefront/**'],
+              group: ['@/client/*', '@/server/*', '**/client/**', '**/server/**'],
               message: 'src/shared chỉ được import từ src/shared.',
             },
             { group: ['node:*'], message: 'src/shared phải chạy được cả trên trình duyệt — không dùng module Node.' },
@@ -114,7 +114,7 @@ export default tseslint.config(
         {
           patterns: [
             {
-              group: ['@/client/*', '@/server/*', '@/storefront/*', '**/client/**', '**/server/**', '**/storefront/**'],
+              group: ['@/client/*', '@/server/*', '**/client/**', '**/server/**'],
               message: 'src/shared chỉ được import từ src/shared.',
             },
             { group: ['node:*'], message: 'src/shared phải chạy được cả trên trình duyệt — không dùng module Node.' },

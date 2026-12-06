@@ -58,7 +58,7 @@ Không chắc file mới thuộc thư mục nào → hỏi, không tự tạo th
 
 ## Ranh giới import (build fail nếu vi phạm — `npm run typecheck:boundaries`)
 
-- `client/`, `storefront/` không import `server/`. `server/` không import `client/`.
+- `client/` không import `server/`. `server/` không import `client/`.
 - `shared/` chỉ import `shared/`; không dùng `Buffer`, `process`, `window`, `document`, `node:*`.
 - `shared/constants/` KHÔNG import `zod` hay `shared/schemas/` (client import hằng số → kéo zod vào bundle). Chiều đúng: schema import hằng số.
 - `client/` không import `zod` / `shared/schemas/` ở runtime — chỉ `import type`.

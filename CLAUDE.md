@@ -48,7 +48,7 @@ google-apps-script/ # Script giữ Supabase không bị tạm dừng, đang ch�
 - Server không gọi Haravan bằng `fetch` hay path viết tay — dùng `createOmniClient(token)`.
 
 ## 🚧 Ranh giới (build sẽ fail nếu vi phạm)
-- `client/`, `storefront/` không import `server/`; `server/` không import `client/`.
+- `client/` không import `server/`; `server/` không import `client/`.
 - `shared/` chỉ import `shared/`; không dùng `Buffer`, `process`, `window`, `document`, `node:*`.
 - Kiểm tra: `npm run typecheck:boundaries` (đã nằm trong `npm run build`).
 
