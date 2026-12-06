@@ -122,18 +122,6 @@ export async function hasHaravanSessionForOrg(orgId: string): Promise<boolean> {
   return (data ?? []).length > 0;
 }
 
-export async function updateSessionShopInfo(sessionId: string, shopInfo: unknown): Promise<void> {
-  const admin = getSupabaseAdmin();
-  const { error } = await admin
-    .from('haravan_sessions')
-    .update({
-      shop_info: shopInfo,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', sessionId);
-  if (error) throw error;
-}
-
 export async function updateSessionTokens(
   sessionId: string,
   input: {

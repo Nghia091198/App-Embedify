@@ -2,7 +2,6 @@ import { api } from '@/client/lib/apiClient';
 import { ApiRoute, buildApiPath } from '@/shared/constants/apiRoutes';
 import { requiresBlogId } from '@/shared/constants/contentType';
 import type {
-  AdminConfiguredContentsPage,
   AdminContentCountsResponse,
   AdminContentDetail,
   AdminContentListQuery,
@@ -38,20 +37,6 @@ export function getContentDetail(content: ContentRef) {
       id: content.id,
       ...(requiresBlogId(content.type) && content.blogId ? { blog_id: content.blogId } : {}),
     },
-    cache: 'no-store',
-  });
-}
-
-export interface ListConfiguredContentsInput {
-  type: WidgetContentType;
-  page: number;
-  pageSize: number;
-}
-
-/** Nội dung đã có block trong app. */
-export function listConfiguredContents({ type, page, pageSize }: ListConfiguredContentsInput) {
-  return api.get<AdminConfiguredContentsPage>(ApiRoute.AdminContentsWithBlocks, {
-    query: { type, page, page_size: pageSize },
     cache: 'no-store',
   });
 }

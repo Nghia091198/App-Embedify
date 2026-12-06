@@ -46,7 +46,3 @@ export async function fetchProductSnapshots(ids: string[]): Promise<ProductSnaps
   });
   return r.ok ? (r.data?.snapshots ?? []) : [];
 }
-
-export async function fetchProductSnapshot(productId: string): Promise<ProductSnapshot | null> {
-  return (await fetchProductSnapshots([productId]))[0] ?? null;
-}

@@ -107,6 +107,8 @@ Việc cụ thể:
 
 ## Sau release (không làm bây giờ)
 
+- R4 (dời `src/client/lib` → `utils/` + `services/`).
+- Bỏ chữ `export` ở hằng / type / hàm chỉ dùng trong chính file (kết quả `audit-exports` ở R6; R6b đã xác nhận 8 hàm: `getBlockHistoryActionPhrase`, `normalizePlainForCompare`, `sliderNeedsOverflowNav`, `monthOf`, `contentOptionValue`, `apiDebugSnapshot`, `labelsFromSnapshots`, `configUpdateSchema`). Không đụng nhóm `WG_*` / `mergeBodyForHaravan.ts`.
 - Gỡ Express: chuyển auth, webhook sang Hono, xoá `expressBridge.ts`, `express`, `cookie-parser`, `@types/express`.
 - Tách `public/widget-snippet.js` (~2.300 dòng) thành module có build, giữ nguyên URL.
 - Bỏ `wgCleanupLegacyBodyPreloadIframes` trong snippet: điều kiện tìm `position:fixed` / `left:-9999` không bao giờ khớp (trình duyệt chuẩn hoá `cssText` có dấu cách) và snippet hiện tại không còn tạo iframe preload kiểu cũ → code chết (phát hiện ở R1).
