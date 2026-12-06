@@ -33,6 +33,10 @@ Dự án: Embedify — app nhúng block sản phẩm cho Haravan. Mọi thay đ�
 - Làm đúng phạm vi task. Không "tiện tay" refactor, đổi tên, format lại file không liên quan.
 - Không xoá code, file, test khi task không yêu cầu. Code thấy thừa → ghi vào báo cáo, không tự xoá.
 - Không tắt rule lint (`eslint-disable`), không dùng `@ts-ignore` / `@ts-expect-error` / `any` để vượt lỗi.
+- Không xoá / ghi đè file bằng lệnh shell (rm, del, rd, Remove-Item, rmdir, ghi đè bằng > hay Set-Content).
+  Không tạo hàm / alias shell trùng tên lệnh có sẵn. Sửa file bằng công cụ sửa file; xoá file chỉ khi file đó
+  đã được commit và không có thay đổi chưa commit, và liệt kê đầy đủ trong báo cáo.
+- Trước khi xoá hay di chuyển hàng loạt: chạy git status; còn thay đổi chưa commit ở file sắp động tới thì DỪNG và báo.
 
 ## 5. Trước khi báo xong — bắt buộc chạy, phải pass cả 3
 

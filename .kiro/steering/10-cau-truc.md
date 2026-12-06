@@ -32,13 +32,15 @@ src/
 │   ├── db/                 Truy vấn Supabase — chỉ tầng này gọi `getSupabaseAdmin()`
 │   ├── lib/                Hạ tầng chung, KHÔNG biết về Haravan hay widget (logger, http client, tracing, requestContext)
 │   └── config/             Đọc cấu hình môi trường
-├── shared/                 Dùng chung client + server — KHÔNG DOM, KHÔNG Node API
-│   ├── constants/          Hằng số, object `as const` (ApiRoute, ApiErrorCode, ContentType, hợp đồng embed / theme)
-│   ├── schemas/            Schema Zod (request, khai báo theme…)
-│   ├── types/              Kiểu dữ liệu, kiểu request / response API
-│   └── lib/                Hàm thuần dùng chung
-└── storefront/             Code chạy trên shop của merchant
+└── shared/                 Dùng chung client + server — KHÔNG DOM, KHÔNG Node API
+    ├── constants/          Hằng số, object `as const` (ApiRoute, ApiErrorCode, ContentType, hợp đồng embed / theme)
+    ├── schemas/            Schema Zod (request, khai báo theme…)
+    ├── types/              Kiểu dữ liệu, kiểu request / response API
+    └── lib/                Hàm thuần dùng chung
 public/                     widget-snippet.js, widget-frame.html — JS THUẦN chạy trên shop, KHÔNG chuyển TypeScript, KHÔNG đưa qua bundler
+ops/                        Việc chạy ngoài app: sao lưu DB (backup/)
+bitvite-docs/               Tài liệu deploy production hiện tại — KHÔNG di chuyển / sửa đường dẫn
+google-apps-script/         Script giữ Supabase không bị tạm dừng, đang chạy cho production — KHÔNG di chuyển / sửa
 tests/                      Mirror đúng src/ (src/server/x/y.ts → tests/server/x/y.test.ts)
 docs/                       Tài liệu; docs/design/ chứa prototype giao diện
 ```

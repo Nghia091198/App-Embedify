@@ -88,12 +88,12 @@ Việc cụ thể:
 | `scripts/restructure-src.mjs`, `move-modules.mjs`, `move-tests-to-root.mjs`, `scripts/moves/`, `restructure-report.json` + lệnh `npm run restructure` | Xoá (script dùng một lần cho đợt tái cấu trúc cũ) |
 | `database/` (trống) | Xoá; bỏ dòng `database` trong `.gitignore` |
 | `rule_config.md` | Xoá (đã sai so với code: ghi 5 block / 15 sản phẩm, nguồn chuẩn là `widgetDefaults`) |
-| `bitvite-docs/*.md` | Chuyển sang `docs/deploy/` |
-| `google-apps-script/supabase-keepalive/` | Chuyển sang `ops/supabase-keepalive/` |
+| `bitvite-docs/*.md` | **Giữ nguyên** — gắn với quy trình deploy production hiện tại |
+| `google-apps-script/supabase-keepalive/` | **Giữ nguyên** — đang chạy cho production (giữ Supabase không bị tạm dừng) |
 | `scripts/backup-db.sh` | Chuyển sang `ops/backup/backup-db.sh` (phase sao lưu sẽ dùng) |
 | `.gitignore` | Bỏ các dòng lạ / không còn dùng (`cursor`, `.mdc`, `scripts/restructure-report.json`, `database`) sau khi xác nhận |
 
-`ops/` = mọi thứ chạy ngoài app (sao lưu, giữ Supabase không bị tạm dừng). Ghi một dòng trong `CLAUDE.md`.
+`ops/` = việc chạy ngoài app do repo quản lý (hiện: sao lưu). `bitvite-docs/` và `google-apps-script/` không đụng tới vì gắn với production đang chạy.
 
 ---
 

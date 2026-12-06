@@ -28,13 +28,15 @@ src/
 │   ├── db/        # Supabase (store phía server)
 │   ├── lib/       # omni/ (Haravan API), http/, logger…
 │   └── index.ts   # Entrypoint production
-├── shared/        # Dùng chung client + server — KHÔNG DOM, KHÔNG Node API
-│   ├── types/     # Type/interface dùng chung (request/response API)
-│   ├── constants/ # Hằng số, enum `as const`, hợp đồng embed
-│   └── lib/       # Hàm thuần dùng chung
-└── storefront/    # Code chạy trên shop của merchant
+└── shared/        # Dùng chung client + server — KHÔNG DOM, KHÔNG Node API
+    ├── types/     # Type/interface dùng chung (request/response API)
+    ├── constants/ # Hằng số, enum `as const`, hợp đồng embed
+    └── lib/       # Hàm thuần dùng chung
 tests/             # Mirror đúng cấu trúc src/ (tests/server/…, tests/shared/…)
 public/            # widget-snippet.js, widget-frame.html — URL cố định, shop đang trỏ vào
+ops/               # Việc chạy ngoài app: sao lưu DB (backup/)
+bitvite-docs/      # Tài liệu deploy production hiện tại — không đổi đường dẫn
+google-apps-script/ # Script giữ Supabase không bị tạm dừng, đang chạy cho production — không đổi đường dẫn
 ```
 - `src/client/lib/` hiện có là cấu trúc cũ: code mới đặt vào `services/` hoặc `utils/`, chuyển dần khi chạm vào.
 - `public/widget-snippet.js`, `public/widget-frame.html` là JS thuần chạy trực tiếp trên storefront / trong iframe của shop — giữ nguyên JS, KHÔNG chuyển sang TypeScript hay đưa qua bundler.
