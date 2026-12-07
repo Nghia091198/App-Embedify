@@ -80,8 +80,8 @@ export function PlanStatusBar({ model, onDismiss }: PlanStatusBarProps) {
       </div>
       <div className="flex shrink-0 items-center gap-3">
         {model.showPrice ? (
-          <p className={cn('text-sm', style.price)}>
-            <strong className={cn('text-base font-bold', style.text)}>{PRICE_FULL}</strong> / tháng
+          <p className={cn('text-base', style.price)}>
+            <strong className={cn('text-xl font-bold', style.text)}>{PRICE_FULL}</strong> / tháng
           </p>
         ) : null}
         <RegisterPlanLink label={model.actionLabel} withArrow={model.kind !== PlanBar.PaymentFailed} />

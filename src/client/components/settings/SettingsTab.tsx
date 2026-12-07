@@ -10,8 +10,21 @@ import { useThemeStatus } from '@/client/hooks/useThemeStatus';
 import { PAGE_INSET_CLASS, PAGE_WIDTH_CLASS } from '@/client/lib/pageLayout';
 import { deriveFontFamilyFromImportUrl } from '@/shared/lib/widgetFont';
 import { DEFAULT_SETTINGS_SECTION, SettingsSection } from '@/client/app/routes';
+import { ensureOpen, initialOpen, toggleOpen } from '@/client/utils/openSet';
 
-type SubTab = 'general' | 'html-css';
+const SubTab = {
+  General: 'general',
+  ThemeCart: 'theme-cart',
+  HtmlCss: 'html-css',
+} as const;
+
+type SubTab = (typeof SubTab)[keyof typeof SubTab];
+
+const SUB_TABS: readonly { key: SubTab; label: string; section: SettingsSection }[] = [
+  { key: SubTab.General, label: 'Giao diện', section: DEFAULT_SETTINGS_SECTION },
+  { key: SubTab.ThemeCart, label: 'Theme & giỏ hàng', section: SettingsSection.Theme },
+  { key: SubTab.HtmlCss, label: 'HTML / CSS', section: SettingsSection.Advanced },
+];
 
 type GeneralAccordionId = 'color' | 'display' | 'commerce';
 
@@ -71,7 +84,20 @@ function accordionForSection(section: SettingsSection): GeneralAccordionId | nul
 }
 
 function subTabForSection(section: SettingsSection): SubTab {
-  return section === SettingsSection.Advanced ? 'html-css' : 'general';
+  switch (section) {
+    case SettingsSection.Advanced:
+      return SubTab.HtmlCss;
+    case SettingsSection.Theme:
+      return SubTab.ThemeCart;
+    case SettingsSection.Appearance:
+    case SettingsSection.ProductCard:
+    case SettingsSection.Contact:
+      return SubTab.General;
+    default: {
+      const unhandled: never = section;
+      return unhandled;
+    }
+  }
 }
 
 interface SettingsTabProps {
@@ -87,9 +113,10 @@ export function SettingsTab({ section, onSectionChange, onBackToContent }: Setti
   const [draft, setDraft] = useState<WidgetConfigParsed | null>(null);
   const [saving, setSaving] = useState(false);
   const subTab = subTabForSection(section);
-  const [generalAccordion, setGeneralAccordion] = useState<GeneralAccordionId | null>(() =>
-    accordionForSection(section),
+  const [openAccordions, setOpenAccordions] = useState<ReadonlySet<GeneralAccordionId>>(() =>
+    initialOpen(accordionForSection(section)),
   );
+  const toggleAccordion = (id: GeneralAccordionId) => setOpenAccordions((open) => toggleOpen(open, id));
   const [cartBadgeGuideOpen, setCartBadgeGuideOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [toastVariant, setToastVariant] = useState<'success' | 'error'>('success');
@@ -101,7 +128,7 @@ export function SettingsTab({ section, onSectionChange, onBackToContent }: Setti
   }, [config]);
 
   useEffect(() => {
-    setGeneralAccordion(accordionForSection(section));
+    setOpenAccordions((open) => ensureOpen(open, accordionForSection(section)));
   }, [section]);
 
   const isDirty = useMemo(() => {
@@ -161,17 +188,14 @@ export function SettingsTab({ section, onSectionChange, onBackToContent }: Setti
       <Toast message={toastMessage} onDismiss={dismissToast} variant={toastVariant} />
 
       <div className="flex flex-wrap items-center gap-2 border-b border-outline-variant bg-surface px-4">
-        <div className="flex min-w-0 flex-1 items-center">
-          {(
-            [
-              { key: 'general', label: 'Thiết lập chung' },
-              { key: 'html-css', label: 'HTML / CSS' },
-            ] as { key: SubTab; label: string }[]
-          ).map((t) => (
+        <div role="tablist" aria-label="Mục cấu hình" className="flex min-w-0 flex-1 items-center">
+          {SUB_TABS.map((t) => (
             <button
               key={t.key}
               type="button"
-              onClick={() => onSectionChange(t.key === 'html-css' ? SettingsSection.Advanced : DEFAULT_SETTINGS_SECTION)}
+              role="tab"
+              aria-selected={subTab === t.key}
+              onClick={() => onSectionChange(t.section)}
               className={`border-b-2 -mb-px shrink-0 px-4 py-3 text-sm font-semibold transition-colors ${
                 subTab === t.key
                   ? 'border-primary text-primary'
@@ -210,22 +234,15 @@ export function SettingsTab({ section, onSectionChange, onBackToContent }: Setti
       </div>
 
       <div className={`flex-1 overflow-y-auto ${PAGE_INSET_CLASS}`}>
-        {subTab === 'general' && (
+        {subTab === SubTab.General && (
           <div className={`${PAGE_WIDTH_CLASS} space-y-6`}>
-            <ThemeSyncSection
-              theme={theme}
-              mode={draft.theme_render_mode}
-              onModeChange={(m) => patch('theme_render_mode', m)}
-            />
             <div className="overflow-hidden rounded-xl border border-outline-variant bg-surface divide-y divide-line shadow-card">
               <SettingsAccordionItem
                 id="settings-acc-color"
                 title="Màu chủ đạo Loop Item"
                 description="Nút, viền brand, giá, quickview trên storefront"
-                expanded={generalAccordion === 'color'}
-                onToggle={() =>
-                  setGeneralAccordion((p) => (p === 'color' ? null : 'color'))
-                }
+                expanded={openAccordions.has('color')}
+                onToggle={() => toggleAccordion('color')}
               >
                 <ThemeColorStudio
                   embedded
@@ -238,10 +255,8 @@ export function SettingsTab({ section, onSectionChange, onBackToContent }: Setti
                 id="settings-acc-display"
                 title="Thiết lập Loop Item"
                 description="Giá, thumbnail và quickview"
-                expanded={generalAccordion === 'display'}
-                onToggle={() =>
-                  setGeneralAccordion((p) => (p === 'display' ? null : 'display'))
-                }
+                expanded={openAccordions.has('display')}
+                onToggle={() => toggleAccordion('display')}
               >
                 <div className="space-y-3">
                   <Checkbox
@@ -287,10 +302,8 @@ export function SettingsTab({ section, onSectionChange, onBackToContent }: Setti
                 id="settings-acc-commerce"
                 title="Tính năng mua hàng"
                 description="Nút mua / liên hệ"
-                expanded={generalAccordion === 'commerce'}
-                onToggle={() =>
-                  setGeneralAccordion((p) => (p === 'commerce' ? null : 'commerce'))
-                }
+                expanded={openAccordions.has('commerce')}
+                onToggle={() => toggleAccordion('commerce')}
               >
                 <div className="space-y-3">
                   <Checkbox
@@ -352,9 +365,14 @@ export function SettingsTab({ section, onSectionChange, onBackToContent }: Setti
           </div>
         )}
 
-        {subTab === 'html-css' && (
+        {subTab === SubTab.ThemeCart && (
           <div className={`${PAGE_WIDTH_CLASS} space-y-6`}>
-            <section className="rounded-xl border border-outline-variant bg-surface p-4 shadow-card">
+            <ThemeSyncSection
+              theme={theme}
+              mode={draft.theme_render_mode}
+              onModeChange={(m) => patch('theme_render_mode', m)}
+            />
+            <section aria-label="Số lượng giỏ hàng trên theme" className="rounded-xl border border-outline-variant bg-surface p-4 shadow-card">
               {themeHandlesCart && (
                 <p className="mb-3 rounded-lg bg-tone-green-bg px-3 py-2 text-xs text-on-surface">
                   Theme của bạn tự cập nhật số lượng giỏ hàng — không cần điền ô này.
@@ -385,6 +403,11 @@ export function SettingsTab({ section, onSectionChange, onBackToContent }: Setti
                 </SettingsAccordionItem>
               </div>
             </section>
+          </div>
+        )}
+
+        {subTab === SubTab.HtmlCss && (
+          <div className={`${PAGE_WIDTH_CLASS} space-y-6`}>
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:items-stretch">
               <section className="flex flex-col space-y-3 rounded-xl border border-outline-variant bg-surface p-4 shadow-card">
                 <h2 className="text-sm font-bold text-on-surface">Font chữ</h2>

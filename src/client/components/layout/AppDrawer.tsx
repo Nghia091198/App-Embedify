@@ -63,7 +63,7 @@ const NAV_GROUPS: readonly NavGroup[] = [
     label: 'Cấu hình',
     items: [
       {
-        label: 'Giao diện',
+        label: 'Cấu hình',
         icon: 'palette',
         path: settingsPath(),
         isActive: (pathname) => isPathUnder(pathname, AppRoute.Settings) && pathname !== THEME_SETTINGS_PATH,

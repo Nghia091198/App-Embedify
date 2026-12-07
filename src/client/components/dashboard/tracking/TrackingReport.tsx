@@ -80,7 +80,7 @@ export function TrackingReport({
           className="flex flex-col items-center gap-3 rounded-xl border border-outline-variant bg-surface px-6 py-12 text-center shadow-card"
         >
           <Icon name="ads_click" className="text-[40px] text-on-surface-variant" />
-          <p className="max-w-md text-sm text-on-surface">
+          <p className="max-w-lg text-sm text-on-surface">
             Chưa có lượt bấm nào từ block — gắn block vào bài viết có nhiều người đọc.
           </p>
           <Button variant={ButtonVariant.Filled} onClick={onAddBlock}>
