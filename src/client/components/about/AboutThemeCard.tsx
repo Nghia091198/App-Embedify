@@ -1,10 +1,10 @@
+import { ThemePreview } from '@/client/components/about/ThemePreview';
+import { ThemePrice } from '@/client/components/about/ThemePrice';
 import { Icon } from '@/client/components/ui/Icon';
 import type { ThemeStatusState } from '@/client/hooks/useThemeStatus';
 import { cn } from '@/client/lib/cn';
 import { isThemeInUse, themeKey } from '@/client/lib/themeMatch';
 import type { RecommendedTheme } from '@/client/types/content';
-
-const PREVIEW_CELLS = [0, 1, 2, 3] as const;
 
 interface ThemeUsage {
   using: boolean;
@@ -33,13 +33,9 @@ export function AboutThemeCard({ theme, themeState }: AboutThemeCardProps) {
   return (
     <article
       aria-label={theme.name}
-      className="grid grid-cols-1 overflow-hidden rounded-2xl border-2 border-sidebar bg-surface md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+      className="grid grid-cols-1 overflow-hidden rounded-2xl border-2 border-sidebar bg-surface md:grid-cols-2"
     >
-      <div aria-hidden className="grid grid-cols-2 gap-3 bg-subtle p-4">
-        {PREVIEW_CELLS.map((cell) => (
-          <div key={cell} className="min-h-24 rounded-lg bg-surface" />
-        ))}
-      </div>
+      <ThemePreview theme={theme} />
       <div className="flex flex-col gap-3 p-5">
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="text-xl font-medium text-on-surface">{theme.name}</h3>
@@ -72,6 +68,7 @@ export function AboutThemeCard({ theme, themeState }: AboutThemeCardProps) {
           </a>
           <span className="break-all text-sm text-on-surface-variant">{theme.url}</span>
         </div>
+        {theme.priceVnd ? <ThemePrice priceVnd={theme.priceVnd} /> : null}
       </div>
     </article>
   );

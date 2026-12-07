@@ -58,7 +58,7 @@ describe('Danh sách nội dung và Lịch sử', () => {
     expect(group.textContent).toContain('Tất cả23');
     expect(group.textContent).toContain('Đã có block7');
     expect(group.textContent).toContain('Chưa có block16');
-    expect(el.querySelector('nav[aria-label="Phân trang"]')?.textContent).toContain('1 – 1');
+    expect(el.querySelector('nav[aria-label="Phân trang"]')?.textContent).toContain('Hiện 1–1');
 
     const trigger = el.querySelector('nav[aria-label="Phân trang"] button[aria-haspopup="listbox"]') as HTMLButtonElement;
     await act(async () => trigger.click());

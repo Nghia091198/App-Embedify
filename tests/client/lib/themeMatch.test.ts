@@ -32,8 +32,8 @@ describe('themeKey và isThemeInUse', () => {
     expect(isThemeInUse({ family: '' }, '')).toBe(false);
   });
 
-  it('theme khuyên dùng FOX Fashion có family fox', () => {
-    expect(RECOMMENDED_THEMES[0]?.family).toBe('fox');
+  it('mọi theme khuyên dùng đều thuộc family fox', () => {
+    for (const theme of RECOMMENDED_THEMES) expect(theme.family).toBe('fox');
   });
 });
 describe('hằng số', () => {
@@ -48,7 +48,7 @@ describe('hằng số', () => {
       expect(theme.url).toMatch(/^https:\/\//);
       expect(theme.points.length).toBeGreaterThan(0);
     }
-    expect(RECOMMENDED_THEMES[0]?.name).toBe('FOX Fashion');
-    expect(RECOMMENDED_THEMES[0]?.url).toBe('https://themes.haravan.com/fox-fashion');
+    expect(RECOMMENDED_THEMES.map((theme) => theme.name)).toEqual(['FOX Activewear', 'FOX Specialty']);
+    expect(RECOMMENDED_THEMES[0]?.url).toBe('https://themes.haravan.com/products/fox-activewear-thoi-trang-the-thao');
   });
 });

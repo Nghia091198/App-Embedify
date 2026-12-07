@@ -1,0 +1,4 @@
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+0 2 * * * root /app/app_widget_backup/backup-db.sh >> /app/app_widget_backup/backup.log 2>&1

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pageRange } from '@/client/lib/pageRange';
+import { pageNumbers, pageRange, totalPagesOf } from '@/client/lib/pageRange';
 import { readStoredPageSize, storePageSize } from '@/client/lib/pageSizePreference';
 import { indicatorBoxOf, sameIndicatorBox } from '@/client/lib/tabIndicator';
 
@@ -72,5 +72,27 @@ describe('tabIndicator', () => {
     expect(sameIndicatorBox({ left: 1, width: 2 }, { left: 1, width: 3 })).toBe(false);
     expect(sameIndicatorBox(null, null)).toBe(true);
     expect(sameIndicatorBox(null, { left: 0, width: 1 })).toBe(false);
+  });
+});
+
+describe('pageNumbers và totalPagesOf', () => {
+  it('ít trang thì hiện hết', () => {
+    expect(pageNumbers(1, 1)).toEqual([1]);
+    expect(pageNumbers(3, 7)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  });
+
+  it('nhiều trang: đầu, cuối, trang hiện tại và hai bên, có dấu …', () => {
+    expect(pageNumbers(1, 20)).toEqual([1, 2, 'gap', 20]);
+    expect(pageNumbers(10, 20)).toEqual([1, 'gap', 9, 10, 11, 'gap', 20]);
+    expect(pageNumbers(20, 20)).toEqual([1, 'gap', 19, 20]);
+    expect(pageNumbers(3, 8)).toEqual([1, 2, 3, 4, 'gap', 8]);
+  });
+
+  it('tổng số trang làm tròn lên, tối thiểu 1', () => {
+    expect(totalPagesOf(0, 20)).toBe(1);
+    expect(totalPagesOf(20, 20)).toBe(1);
+    expect(totalPagesOf(21, 20)).toBe(2);
+    expect(totalPagesOf(128, 20)).toBe(7);
+    expect(totalPagesOf(5, 0)).toBe(1);
   });
 });

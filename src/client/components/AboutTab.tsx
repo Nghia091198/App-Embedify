@@ -1,16 +1,12 @@
 import { AboutPlanCard } from '@/client/components/about/AboutPlanCard';
 import { ABOUT_FEATURES } from '@/client/content/aboutFeatures';
-import { AboutThemeCard } from '@/client/components/about/AboutThemeCard';
 import { BrandMark } from '@/client/components/brand/BrandMark';
-import { ThemeSyncPolicy } from '@/client/components/plan/ThemeSyncPolicy';
 import { Icon } from '@/client/components/ui/Icon';
 import { IconBadge } from '@/client/components/ui/IconBadge';
-import { useThemeStatus } from '@/client/hooks/useThemeStatus';
 import { APP_INFO } from '@/client/lib/appVersion';
 import { cn } from '@/client/lib/cn';
 import { PAGE_INSET_CLASS, PAGE_WIDTH_CLASS } from '@/client/lib/pageLayout';
 import { usePlan } from '@/client/stores/planStore';
-import { RECOMMENDED_THEMES } from '@/client/content/recommendedThemes';
 import { WIDGET_DEFAULTS } from '@/shared/constants/widgetDefaults';
 
 const ZALO_DIGITS_LENGTH = 10;
@@ -25,7 +21,6 @@ const INFO_CARD_CLASS = 'flex flex-col gap-2 rounded-xl border border-outline-va
 
 export function AboutTab() {
   const { plan } = usePlan();
-  const themeState = useThemeStatus();
   const supportMailto = `mailto:${APP_INFO.supportEmail}`;
 
   return (
@@ -93,20 +88,6 @@ export function AboutTab() {
               </li>
             ))}
           </ul>
-        </section>
-
-        <section aria-label="Theme" className="flex flex-col gap-3">
-          <div>
-            <h2 className="text-xl font-medium text-on-surface">Theme</h2>
-            <p className="mt-1 text-sm text-on-surface-variant">
-              Block đẹp nhất khi dùng chính thẻ sản phẩm của theme (đồng bộ loop): khách không phân biệt được block với
-              sản phẩm gốc.
-            </p>
-          </div>
-          {RECOMMENDED_THEMES.map((theme) => (
-            <AboutThemeCard key={theme.name} theme={theme} themeState={themeState} />
-          ))}
-          <ThemeSyncPolicy action={{ href: APP_INFO.supportUrl, label: 'Nhắn hỗ trợ đồng bộ' }} />
         </section>
 
         <div className={`grid grid-cols-1 gap-4 ${plan?.enforced ? 'lg:grid-cols-3' : 'lg:grid-cols-2'}`}>

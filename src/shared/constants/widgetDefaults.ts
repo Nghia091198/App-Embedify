@@ -5,7 +5,7 @@ export const WIDGET_DEFAULTS = {
   APP_NAME: 'Embedify',
   APP_VERSION: '1.0.0',
   APP_BUILD_DATE: '2026-05-15',
-  APP_SUPPORT_EMAIL: 'anhnghia0998@gmail.com',
+  APP_SUPPORT_EMAIL: 'foxecomsolutions@gmail.com',
   APP_SUPPORT_URL: 'https://zalo.me/0344107190',
 
   /** Số block tối đa mỗi nội dung */

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-BACKUP_HOME="${BACKUP_HOME:-/opt/embedify-backup}"
+BACKUP_HOME="${BACKUP_HOME:-/app/app_widget_backup}"
 ENV_FILE="${BACKUP_HOME}/backup.env"
 
 if [[ ! -f "${ENV_FILE}" ]]; then

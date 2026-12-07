@@ -36,6 +36,7 @@ describe('AppRoute', () => {
       Settings: '/settings',
       SettingsSection: '/settings/:tab',
       About: '/about',
+      FoxTheme: '/fox-theme',
     });
   });
 });
@@ -320,6 +321,7 @@ describe('breadcrumbsOf', () => {
     expect(breadcrumbsOf('/dashboard')).toEqual([{ label: 'Tổng quan' }]);
     expect(breadcrumbsOf('/history')).toEqual([{ label: 'Lịch sử' }]);
     expect(breadcrumbsOf('/about')).toEqual([{ label: 'Về Embedify' }]);
+    expect(breadcrumbsOf('/fox-theme')).toEqual([{ label: 'FOX Theme' }]);
     expect(breadcrumbsOf('/plan')).toEqual([{ label: 'Tài khoản' }, { label: 'Gói dịch vụ' }]);
   });
 

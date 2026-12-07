@@ -120,8 +120,8 @@ function widgetBackendPlugin(): Plugin {
         void (async () => {
           try {
             if (!authApp) {
-              const mod = await import('./src/server/app');
-              authApp = mod.createBackendApp() as Connect.NextHandleFunction;
+              const mod = await import('./src/server/haravan/index');
+              authApp = mod.createHaravanApp() as Connect.NextHandleFunction;
             }
             void authApp(req, res, next);
           } catch (e) {

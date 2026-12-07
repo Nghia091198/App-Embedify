@@ -17,7 +17,7 @@ import { PageFrame } from '@/client/components/layout/PageFrame';
 import { ContentTypeTabs } from '@/client/components/content/ContentTypeTabs';
 import { ContentListPhase, useContentList } from '@/client/hooks/useContentList';
 import { useContentCounts } from '@/client/hooks/useContentCounts';
-import { filterCountsOf } from '@/client/lib/contentCounts';
+import { contentListTotal, filterCountsOf } from '@/client/lib/contentCounts';
 import { readStoredPageSize, storePageSize } from '@/client/lib/pageSizePreference';
 import { useCarriedNavigation } from '@/client/hooks/useCarriedNavigation';
 import { useDebouncedValue } from '@/client/hooks/useDebouncedValue';
@@ -164,6 +164,15 @@ export function ContentListPage({ contentType }: ContentListPageProps) {
               page={query.page}
               pageSize={query.pageSize}
               itemCount={data.items.length}
+              total={contentListTotal({
+                page: query.page,
+                pageSize: query.pageSize,
+                itemCount: data.items.length,
+                hasMore: data.has_more,
+                searching: query.q !== '',
+                counts: filterCounts,
+                status: query.status,
+              })}
               hasMore={data.has_more}
               onChange={(page) => updateQuery({ ...query, page })}
               onPageSizeChange={changePageSize}

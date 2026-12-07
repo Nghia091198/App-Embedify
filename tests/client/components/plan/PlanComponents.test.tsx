@@ -187,6 +187,23 @@ describe('AppDrawer với gói dịch vụ', () => {
     expect(current()).toEqual([expect.stringContaining('Tổng quan')]);
   });
 
+  it('có mục FOX Theme nằm ngay trên Về Embedify, dẫn tới /fox-theme và được đánh dấu khi đang mở', async () => {
+    await act(async () =>
+      root.render(
+        <MemoryRouter initialEntries={['/fox-theme']}>
+          <AppDrawer appName="Embedify" shopName="Shop" collapsed={false} plan={null} />
+        </MemoryRouter>,
+      ),
+    );
+    const labels = [...host.querySelectorAll('a')].map((anchor) => anchor.textContent?.trim());
+    const foxIndex = labels.findIndex((label) => label?.includes('FOX Theme'));
+    expect(foxIndex).toBeGreaterThan(-1);
+    expect(labels[foxIndex + 1]).toContain('Về Embedify');
+    const fox = host.querySelectorAll('a')[foxIndex];
+    expect(fox?.getAttribute('href')).toBe('/fox-theme');
+    expect(fox?.getAttribute('aria-current')).toBe('page');
+  });
+
   it('thu gọn thì ẩn nhãn, giữ icon có aria-label', async () => {
     await render(drawer(plan(), true));
     expect(host.textContent).not.toContain('9 ngày');

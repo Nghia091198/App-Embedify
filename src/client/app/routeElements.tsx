@@ -12,6 +12,7 @@ import {
   settingsPath,
 } from '@/client/app/routes';
 import { AboutTab } from '@/client/components/AboutTab';
+import { FoxThemePage } from '@/client/pages/FoxThemePage';
 import { PlanPage } from '@/client/pages/PlanPage';
 import { usePlan } from '@/client/stores/planStore';
 import { SettingsTab } from '@/client/components/settings/SettingsTab';
@@ -87,6 +88,14 @@ export function PlanRoute() {
   const { plan, loading } = usePlan();
   if (!loading && plan && !plan.enforced) return <CarriedRedirect path={AppRoute.Dashboard} />;
   return <PlanPage />;
+}
+
+export function FoxThemeRoute() {
+  return (
+    <div className="h-full overflow-y-auto">
+      <FoxThemePage />
+    </div>
+  );
 }
 
 export function AboutRoute() {

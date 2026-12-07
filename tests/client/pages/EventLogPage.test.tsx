@@ -157,7 +157,7 @@ describe('EventLogPage: nội dung trang', () => {
     expect(rows[0]?.textContent).toContain('Thêm giỏ · trực tiếp');
     expect(rows[0]?.textContent).toContain('Size M · x1');
     expect(rows[1]?.textContent).toContain('Bấm lúc 11:38:20');
-    expect(host.querySelector('nav[aria-label="Phân trang"]')?.textContent).toContain('1 – 2 / 128 sự kiện');
+    expect(host.querySelector('nav[aria-label="Phân trang"]')?.textContent).toContain('Hiện 1–2 / 128');
   });
 
   it('tên sản phẩm và nội dung dẫn tới block, giữ tham số Haravan; bài viết thiếu blog_id thì không link', async () => {

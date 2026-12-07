@@ -4,9 +4,7 @@ import {
   DEFAULT_EVENT_LOG_PARAMS,
   eventLogLinkSearch,
   nextEventLogSearch,
-  pageNumbers,
   parseEventLogParams,
-  totalPagesOf,
 } from '@/client/lib/eventLogQuery';
 
 const parse = (query: string) => parseEventLogParams(new URLSearchParams(query));
@@ -99,28 +97,6 @@ describe('eventLogLinkSearch', () => {
   it('mặc định thì không thêm gì; không có tham số thì trả chuỗi rỗng', () => {
     expect(eventLogLinkSearch('?orgid=123', { range: '7d', kind: 'all' })).toBe('?orgid=123');
     expect(eventLogLinkSearch('', { range: '7d', kind: 'all' })).toBe('');
-  });
-});
-
-describe('pageNumbers và totalPagesOf', () => {
-  it('ít trang thì hiện hết', () => {
-    expect(pageNumbers(1, 1)).toEqual([1]);
-    expect(pageNumbers(3, 7)).toEqual([1, 2, 3, 4, 5, 6, 7]);
-  });
-
-  it('nhiều trang: đầu, cuối, trang hiện tại và hai bên, có dấu …', () => {
-    expect(pageNumbers(1, 20)).toEqual([1, 2, 'gap', 20]);
-    expect(pageNumbers(10, 20)).toEqual([1, 'gap', 9, 10, 11, 'gap', 20]);
-    expect(pageNumbers(20, 20)).toEqual([1, 'gap', 19, 20]);
-    expect(pageNumbers(3, 8)).toEqual([1, 2, 3, 4, 'gap', 8]);
-  });
-
-  it('tổng số trang làm tròn lên, tối thiểu 1', () => {
-    expect(totalPagesOf(0, 20)).toBe(1);
-    expect(totalPagesOf(20, 20)).toBe(1);
-    expect(totalPagesOf(21, 20)).toBe(2);
-    expect(totalPagesOf(128, 20)).toBe(7);
-    expect(totalPagesOf(5, 0)).toBe(1);
   });
 });
 

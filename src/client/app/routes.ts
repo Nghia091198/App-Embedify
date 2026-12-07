@@ -19,6 +19,7 @@ export const AppRoute = {
   Settings: '/settings',
   SettingsSection: '/settings/:tab',
   About: '/about',
+  FoxTheme: '/fox-theme',
   Plan: '/plan',
 } as const;
 
@@ -332,6 +333,7 @@ export function breadcrumbsOf(pathname: string): Breadcrumb[] {
   if (isPathUnder(pathname, AppRoute.Dashboard)) return [{ label: 'Tổng quan' }];
   if (isPathUnder(pathname, AppRoute.History)) return [{ label: 'Lịch sử' }];
   if (isPathUnder(pathname, AppRoute.About)) return [{ label: 'Về Embedify' }];
+  if (isPathUnder(pathname, AppRoute.FoxTheme)) return [{ label: 'FOX Theme' }];
   if (isPathUnder(pathname, AppRoute.Plan)) return [{ label: 'Tài khoản' }, { label: 'Gói dịch vụ' }];
   if (isPathUnder(pathname, AppRoute.Content)) {
     const type = parseContentSlug(secondSegment(pathname, AppRoute.Content));

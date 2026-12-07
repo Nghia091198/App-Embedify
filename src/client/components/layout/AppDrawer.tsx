@@ -90,12 +90,21 @@ const PLAN_NAV_GROUP: NavGroup = {
   ],
 };
 
+const FOX_THEME_ITEM: NavItem = {
+  label: 'FOX Theme',
+  icon: 'style',
+  path: AppRoute.FoxTheme,
+  isActive: (pathname) => isPathUnder(pathname, AppRoute.FoxTheme),
+};
+
 const ABOUT_ITEM: NavItem = {
   label: 'Về Embedify',
   icon: 'info',
   path: AppRoute.About,
   isActive: (pathname) => isPathUnder(pathname, AppRoute.About),
 };
+
+const FOOTER_ITEMS: readonly NavItem[] = [FOX_THEME_ITEM, ABOUT_ITEM];
 
 interface AppDrawerProps {
   appName: string;
@@ -148,7 +157,11 @@ export function AppDrawer({ appName, shopName, collapsed, plan }: AppDrawerProps
         ))}
       </nav>
 
-      <DrawerLink item={ABOUT_ITEM} active={ABOUT_ITEM.isActive(pathname)} collapsed={collapsed} to={toLocation(ABOUT_ITEM.path)} />
+      <div className="flex flex-col gap-1">
+        {FOOTER_ITEMS.map((item) => (
+          <DrawerLink key={item.path} item={item} active={item.isActive(pathname)} collapsed={collapsed} to={toLocation(item.path)} />
+        ))}
+      </div>
     </aside>
   );
 }
