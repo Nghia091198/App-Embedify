@@ -115,7 +115,7 @@
         document.head.appendChild(st);
     })();
 
-    var WG_VERSION = 'v41-tracking';
+    var WG_VERSION = 'v43-placeholder-edges';
     try { console.warn('[wg] snippet loaded', WG_VERSION); } catch (e) {}
 
     function wgIsHaravanAdminContext() {
@@ -194,6 +194,21 @@
         return null;
     }
 
+    function wgIsPlaceholderSkinSrc(src) {
+        var value = String(src || '');
+        return value.indexOf(WG_SKIN_SRC_PREFIX) === 0 && value.indexOf(WG_SKIN_SRC_FINGERPRINT) !== -1;
+    }
+
+    /* Trình soạn thảo / theme có thể bỏ class của ảnh giữ chỗ: nhận lại ảnh ngay sau comment cấu hình. */
+    var WG_ADOPT_SKIN_MAX_STEPS = 12;
+
+    function wgAdoptClasslessSkin(node, steps) {
+        if (steps > WG_ADOPT_SKIN_MAX_STEPS || node.nodeType !== 1 || node.tagName !== 'IMG') return false;
+        if (!wgIsPlaceholderSkinSrc(node.getAttribute('src')) && !wgIsPlaceholderSkinSrc(node.getAttribute('data-src'))) return false;
+        node.classList.add('wg-block-placeholder');
+        return true;
+    }
+
     function wgFindPlaceholderAfterComment(commentNode) {
         var node = commentNode;
         var steps = 0;
@@ -201,6 +216,7 @@
             if (node.nodeType === 1 && node.classList && node.classList.contains('wg-block-placeholder')) {
                 return node;
             }
+            if (wgAdoptClasslessSkin(node, steps)) return node;
             if (node.firstChild) {
                 node = node.firstChild;
                 steps++;
@@ -432,6 +448,18 @@
         }
         for (var j = injectCount; j < phs.length; j++) {
             wgRemovePlaceholderElement(phs[j]);
+        }
+    }
+
+    /* Hết lượt quét mà vẫn không đọc được cấu hình (mất cả data-wg-* lẫn comment) → ẩn, không để khách thấy khung "Hiển thị sản phẩm…". */
+    function wgHideUnresolvablePlaceholders() {
+        if (document.readyState !== 'complete') return;
+        var all = document.querySelectorAll('.wg-block-placeholder:not([data-wg-injected="1"])');
+        for (var i = 0; i < all.length; i++) {
+            var ph = all[i];
+            if (ph.getAttribute('data-wg-theme-pending') === '1') continue;
+            if (wgReadPlaceholderConfig(ph).ok) continue;
+            wgHideSlotPlaceholder(ph);
         }
     }
 
@@ -782,6 +810,23 @@
         }
     }
 
+    var WG_STRAY_SKIN_STYLE_ID = 'wg-stray-skin-style';
+    /* Theme Haravan lấy ảnh đầu tiên trong bài làm ảnh đại diện (đầu bài, thumbnail danh sách, "bài viết mới") → ảnh giữ chỗ SVG lọt ra ngoài thân bài. */
+    var WG_SKIN_SRC_PREFIX = 'data:image/svg+xml';
+    var WG_SKIN_SRC_FINGERPRINT = 'stroke-dasharray%3D%226%204%22';
+
+    function wgEnsureStraySkinStyle() {
+        if (document.getElementById(WG_STRAY_SKIN_STYLE_ID)) return;
+        var keep = ':not(.wg-block-placeholder):not(.wg-ph-skin)';
+        var selectors = ['src', 'data-src', 'data-lazy-src', 'data-original'].map(function(attr) {
+            return 'img[' + attr + '^="' + WG_SKIN_SRC_PREFIX + '"][' + attr + '*="' + WG_SKIN_SRC_FINGERPRINT + '"]' + keep;
+        });
+        var st = document.createElement('style');
+        st.id = WG_STRAY_SKIN_STYLE_ID;
+        st.textContent = selectors.join(',') + '{display:none!important;}';
+        (document.head || document.documentElement).appendChild(st);
+    }
+
     var WG_THEME_STYLE_ID = 'wg-theme-block-style';
     var wgThemeBlocksRequests = Object.create(null);
     var wgThemeCardCache = Object.create(null);
@@ -967,6 +1012,7 @@
         wgRemoveEditorCarets();
         wgUnwrapWidgetEmbeds();
         wgFinalizeStorefrontWidgetDom();
+        wgHideUnresolvablePlaceholders();
         wgDebugPendingPlaceholders();
     }
 
@@ -2594,6 +2640,7 @@
 
     function wgBootInject() {
         if (WG_SKIP_STOREFRONT_INJECT) return;
+        wgEnsureStraySkinStyle();
         wgFinalizeStorefrontWidgetDom();
         wgInjectIframesFromPlaceholders();
         wgStartPlaceholderObserver();

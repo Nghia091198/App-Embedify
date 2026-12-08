@@ -81,6 +81,7 @@ export function useSwiperPreview(containerRef: RefObject<HTMLDivElement | null>,
             slidesPerView: mobile,
             spaceBetween: gap,
             grabCursor: true,
+            breakpointsBase: 'container',
             breakpoints: {
               768: { slidesPerView: desktop, spaceBetween: gap },
             },

@@ -1,5 +1,5 @@
 import { CONTENT_SCAN_BATCH_SIZE } from '../../../shared/constants/contentList.js';
-import { matchesStockFilter, type ProductStockFilter } from '../../../shared/constants/productStock.js';
+import { matchesStockFilter, ProductStockFilter } from '../../../shared/constants/productStock.js';
 import type {
   AdminContentListItem,
   AdminContentsScanPage,
@@ -7,10 +7,12 @@ import type {
   ProductCustomCollectionItem,
   ProductSnapshot,
 } from '../../../shared/types/widget.js';
-import { createOmniClient } from '../api/client.js';
+import { logger } from '../../lib/logger.js';
+import { createOmniClient, type OmniQuery, type OmniResult } from '../api/client.js';
 import type { HrvProduct } from '../types/index.js';
 import { type ContentScanInput, scanForPage } from './contentScan.js';
 import { toProductListItem, toProductSnapshot } from './productSnapshot.js';
+import { HTTP_UNPROCESSABLE, listProductsAroundBroken } from './productWindows.js';
 
 /** Field cần cho danh sách picker — giảm payload so với lấy cả sản phẩm. */
 const PRODUCT_LIST_FIELDS = 'id,title,handle,variants,images,image,published,published_at,available';
@@ -25,19 +27,68 @@ const SNAPSHOT_RETRY_BASE_DELAY_MS = 350;
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
+async function listProductsResilient(accessToken: string, query: OmniQuery): Promise<OmniResult<HrvProduct[]>> {
+  const first = await createOmniClient(accessToken).products.list(query);
+  if (first.status !== HTTP_UNPROCESSABLE) return first;
+  const aroundBroken = await listProductsAroundBroken(accessToken, query);
+  logger.warn('haravan products.list 422, retried around broken products', {
+    page: query.page ?? null,
+    limit: query.limit ?? null,
+    collection_id: query.collection_id ?? null,
+    retry_ok: aroundBroken !== null,
+    returned: aroundBroken?.data?.length ?? null,
+  });
+  return aroundBroken ?? first;
+}
+
 async function fetchProductPage(
   accessToken: string,
   page: number,
   limit: number,
   collectionId?: string,
 ): Promise<HrvProduct[]> {
-  const r = await createOmniClient(accessToken).products.list({
+  const r = await listProductsResilient(accessToken, {
     page,
     limit,
     fields: PRODUCT_LIST_FIELDS,
     collection_id: collectionId,
   });
-  return r.ok && r.data ? r.data : [];
+  if (!r.ok || !Array.isArray(r.data)) {
+    logger.warn('haravan products.list failed, treated as empty', { page, limit, collection_id: collectionId ?? null, status: r.status, error: r.error ?? null });
+    return [];
+  }
+  return r.data;
+}
+
+interface HiddenFilterStats {
+  scanned: number;
+  hidden: number;
+  missingPublishedAt: number;
+}
+
+function hiddenFilterStatsOf(raw: readonly HrvProduct[]): HiddenFilterStats {
+  const items = raw.map(toProductListItem);
+  return {
+    scanned: raw.length,
+    hidden: items.filter((item) => item.published === false).length,
+    missingPublishedAt: raw.filter((p) => p.published_at == null).length,
+  };
+}
+
+function addStats(total: HiddenFilterStats, next: HiddenFilterStats): void {
+  total.scanned += next.scanned;
+  total.hidden += next.hidden;
+  total.missingPublishedAt += next.missingPublishedAt;
+}
+
+function warnIfEverythingHidden(source: string, stats: HiddenFilterStats, shown: number, showHidden: boolean): void {
+  if (showHidden || shown > 0 || stats.hidden === 0) return;
+  logger.warn('product list empty: every product treated as hidden (published=false)', {
+    source,
+    scanned: stats.scanned,
+    hidden: stats.hidden,
+    missing_published_at: stats.missingPublishedAt,
+  });
 }
 
 export class ProductCatalogError extends Error {
@@ -52,7 +103,7 @@ export class ProductCatalogError extends Error {
 
 /** Một trang catalog để dựng chỉ mục gợi ý. Lỗi thì ném, KHÔNG coi là hết catalog. */
 export async function fetchProductIndexPage(accessToken: string, page: number, limit: number): Promise<HrvProduct[]> {
-  const r = await createOmniClient(accessToken).products.list({ page, limit, fields: PRODUCT_INDEX_FIELDS });
+  const r = await listProductsResilient(accessToken, { page, limit, fields: PRODUCT_INDEX_FIELDS });
   if (!r.ok || !Array.isArray(r.data)) throw new ProductCatalogError(page, r.status, r.error ?? 'http');
   return r.data;
 }
@@ -122,9 +173,11 @@ export async function listProductsByStock({
 }: ListProductsByStockInput): Promise<AdminProductsResponse> {
   const query = q.trim().toLowerCase();
   const cid = collectionId?.trim() || undefined;
+  const stats: HiddenFilterStats = { scanned: 0, hidden: 0, missingPublishedAt: 0 };
   const result = await scanForPage({
     fetchBatch: async (apiPage) => {
       const raw = await fetchProductPage(accessToken, apiPage, CONTENT_SCAN_BATCH_SIZE, cid);
+      addStats(stats, hiddenFilterStatsOf(raw));
       return { items: raw.map((p) => ({ raw: p, item: toProductListItem(p) })), rawCount: raw.length };
     },
     accept: ({ raw, item }) =>
@@ -134,6 +187,7 @@ export async function listProductsByStock({
     page,
     limit,
   });
+  if (!query && stock === ProductStockFilter.All) warnIfEverythingHidden('picker', stats, result.items.length, showHidden);
   return { items: result.items.map(({ item }) => item), page, page_size: limit, has_more: result.has_more };
 }
 export interface ProductContentScanInput extends ContentScanInput {
@@ -167,6 +221,12 @@ export async function listProductsAsContent({
   if (!query && !excludeIds) {
     const result = await listProductsPage(accessToken, page, limit, q);
     const visible = showHidden ? result.items : result.items.filter((p) => p.published !== false);
+    warnIfEverythingHidden(
+      'content_list',
+      { scanned: result.items.length, hidden: result.items.length - visible.length, missingPublishedAt: 0 },
+      visible.length,
+      showHidden,
+    );
     return {
       items: visible.map(toContentRow),
       page,
@@ -177,9 +237,11 @@ export async function listProductsAsContent({
     };
   }
 
+  const stats: HiddenFilterStats = { scanned: 0, hidden: 0, missingPublishedAt: 0 };
   const result = await scanForPage({
     fetchBatch: async (apiPage) => {
       const raw = await fetchProductPage(accessToken, apiPage, CONTENT_SCAN_BATCH_SIZE);
+      addStats(stats, hiddenFilterStatsOf(raw));
       return { items: raw.map((p) => ({ raw: p, item: toProductListItem(p) })), rawCount: raw.length };
     },
     accept: ({ raw, item }) =>
@@ -189,6 +251,7 @@ export async function listProductsAsContent({
     page,
     limit,
   });
+  if (!query) warnIfEverythingHidden('content_list_scan', stats, result.items.length, showHidden);
   return {
     items: result.items.map(({ item }) => toContentRow(item)),
     page,
