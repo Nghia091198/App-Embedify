@@ -1,3 +1,4 @@
+import { TourTarget } from '@/client/content/onboardingTour';
 import { Icon } from '@/client/components/ui/Icon';
 import { DIRECT_PURCHASE_DISCOUNT_PERCENT } from '@/client/content/recommendedThemes';
 import { APP_INFO } from '@/client/lib/appVersion';
@@ -6,6 +7,7 @@ import { discountedPrice, formatVnd } from '@/client/utils/themePrice';
 export function ThemePrice({ priceVnd }: { priceVnd: number }) {
   return (
     <div
+      data-tour={TourTarget.FoxPrice}
       aria-label="Giá theme"
       className="flex flex-col gap-3 rounded-xl border-2 border-primary/40 bg-primary/5 p-4 text-base text-on-surface shadow-card"
     >

@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
-import { InlineProductPicker } from '@/client/components/editor/InlineProductPicker';
+import { TourTarget } from '@/client/content/onboardingTour';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ProductPickerDialog } from '@/client/components/editor/ProductPickerDialog';
 import { UndoSnackbar } from '@/client/components/editor/UndoSnackbar';
 import { ListRowThumbnail } from '@/client/components/ListRowThumbnail';
 import { Button, ButtonVariant } from '@/client/components/ui/Button';
@@ -15,6 +16,7 @@ import './verticalDrag.css';
 export const UNDO_SNACKBAR_MS = 6000;
 
 interface BlockProductsTabProps {
+  ordinal: number;
   products: ProductSnapshot[];
   maxProducts: number;
   suggestions: ProductSuggestions;
@@ -30,7 +32,7 @@ interface LastAdded {
   stamp: number;
 }
 
-export function BlockProductsTab({ products, maxProducts, suggestions, onAddItem, onRemove, onReorder, readOnly = false }: BlockProductsTabProps) {
+export function BlockProductsTab({ ordinal, products, maxProducts, suggestions, onAddItem, onRemove, onReorder, readOnly = false }: BlockProductsTabProps) {
   const listRef = useRef<HTMLDivElement>(null);
   useVerticalDrag({ rootRef: listRef, onDrop: (from, to) => (readOnly ? undefined : onReorder(Number(from), Number(to))) });
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -56,12 +58,20 @@ export function BlockProductsTab({ products, maxProducts, suggestions, onAddItem
     if (lastAdded) onRemove(lastAdded.id);
     setLastAdded(null);
   };
+  const closePicker = useCallback(() => setPickerOpen(false), []);
+  const undoNotice = lastAdded ? <UndoSnackbar message="Đã thêm" title={lastAdded.title} onUndo={undo} /> : null;
 
   return (
-    <div className="flex flex-col gap-3 lg:min-h-0 lg:flex-1">
-      <div ref={listRef} className="flex flex-col gap-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+    <div data-tour={TourTarget.BlockProducts} className="flex flex-col gap-3 lg:min-h-0 lg:flex-1">
+      <div ref={listRef} className="flex flex-col gap-3 overflow-x-hidden lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
         {products.length === 0 ? (
-          <EmptyBlockSuggestions suggestions={suggestions} full={addBlocked} onAddSuggestion={addItem} />
+          <EmptyBlockSuggestions
+            ordinal={ordinal}
+            suggestions={suggestions}
+            full={addBlocked}
+            onAddSuggestion={addItem}
+            onOpenPicker={() => setPickerOpen(true)}
+          />
         ) : (
           <ul aria-label="Sản phẩm trong block" className="flex flex-col">
             {products.map((product, index) => (
@@ -94,7 +104,7 @@ export function BlockProductsTab({ products, maxProducts, suggestions, onAddItem
                     </span>
                   </p>
                 </div>
-                <div className="flex shrink-0">
+                <div className="flex shrink-0 items-center -space-x-0.5">
                   <IconAction
                     label={`Đưa ${product.title} lên 1 vị trí`}
                     icon="keyboard_arrow_up"
@@ -115,31 +125,34 @@ export function BlockProductsTab({ products, maxProducts, suggestions, onAddItem
         )}
       </div>
 
-      {pickerOpen ? (
-        <InlineProductPicker
-          addedIds={addedIds}
-          full={full}
-          maxProducts={maxProducts}
-          onAdd={addItem}
-          onClose={() => setPickerOpen(false)}
-        />
-      ) : (
-        <Button
-          variant={products.length === 0 ? ButtonVariant.Tonal : ButtonVariant.Filled}
-          aria-expanded={false}
-          disabled={addBlocked}
-          onClick={() => setPickerOpen(true)}
-          title={readOnly ? 'Đang ở chế độ chỉ xem' : full ? 'Block đã đủ số sản phẩm tối đa' : undefined}
-        >
-          <Icon name="add" className="text-[20px]" />
-          {products.length === 0 ? 'Tìm sản phẩm khác' : 'Thêm sản phẩm'}
-        </Button>
-      )}
+      <Button
+        variant={products.length === 0 ? ButtonVariant.Tonal : ButtonVariant.Filled}
+        aria-haspopup="dialog"
+        aria-expanded={pickerOpen}
+        disabled={addBlocked}
+        onClick={() => setPickerOpen(true)}
+        title={readOnly ? 'Đang ở chế độ chỉ xem' : full ? 'Block đã đủ số sản phẩm tối đa' : undefined}
+      >
+        <Icon name="add" className="text-[20px]" />
+        {products.length === 0 ? 'Tìm sản phẩm khác' : 'Xem thêm sản phẩm'}
+      </Button>
       <p className={cn('text-center text-xs', full ? 'text-warning' : 'text-on-surface-variant')}>
         {products.length} / {maxProducts} sản phẩm · Kéo để sắp xếp
       </p>
 
-      {lastAdded ? <UndoSnackbar message="Đã thêm" title={lastAdded.title} onUndo={undo} /> : null}
+      {pickerOpen ? (
+        <ProductPickerDialog
+          ordinal={ordinal}
+          addedIds={addedIds}
+          full={full}
+          maxProducts={maxProducts}
+          notice={undoNotice}
+          onAdd={addItem}
+          onClose={closePicker}
+        />
+      ) : (
+        undoNotice
+      )}
     </div>
   );
 }
@@ -152,9 +165,9 @@ function IconAction({ label, icon, disabled, onClick }: { label: string; icon: s
       title={label}
       disabled={disabled}
       onClick={onClick}
-      className="inline-flex size-10 items-center justify-center rounded-full text-on-surface-variant hover:bg-hover disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent"
+      className="inline-flex size-7 items-center justify-center rounded-full text-on-surface-variant hover:bg-hover disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent"
     >
-      <Icon name={icon} className="text-[20px]" />
+      <Icon name={icon} className="text-[18px]" />
     </button>
   );
 }
@@ -166,18 +179,26 @@ const BASIS_TITLE: Record<SuggestionBasis, string> = {
 };
 
 interface EmptyBlockSuggestionsProps {
+  ordinal: number;
+  onOpenPicker: () => void;
   suggestions: ProductSuggestions;
   full: boolean;
   onAddSuggestion: (item: AdminContentListItem) => void;
 }
 
-function EmptyBlockSuggestions({ suggestions, full, onAddSuggestion }: EmptyBlockSuggestionsProps) {
+function EmptyBlockSuggestions({ ordinal, suggestions, full, onAddSuggestion, onOpenPicker }: EmptyBlockSuggestionsProps) {
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-col items-center gap-1 rounded-xl border border-dashed border-outline px-3 py-4 text-center text-on-surface-variant">
-        <Icon name="inventory_2" className="text-[28px]" />
-        <p className="text-sm">Block này chưa có sản phẩm</p>
-      </div>
+      <button
+        type="button"
+        disabled={full}
+        onClick={onOpenPicker}
+        className="flex flex-col items-center gap-1 rounded-xl border border-dashed border-outline px-3 py-4 text-center text-on-surface-variant transition-colors hover:border-primary hover:bg-hover hover:text-primary disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:border-outline disabled:hover:bg-transparent disabled:hover:text-on-surface-variant"
+      >
+        <Icon name="add_box" className="text-[28px]" />
+        <span className="text-sm font-medium">Block này chưa có sản phẩm</span>
+        <span className="text-xs">Click vào để thêm sản phẩm vào Block {ordinal}</span>
+      </button>
       <section aria-label="Gợi ý sản phẩm" className="flex flex-col gap-2">
         {suggestions.basis || suggestions.loading ? (
           <h3 className="text-xs font-medium text-on-surface-variant">

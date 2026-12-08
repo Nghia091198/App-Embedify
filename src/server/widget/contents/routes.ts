@@ -9,6 +9,7 @@ import { getShopSession, requireSession } from '../../hono/middleware/session.js
 import { validationHook } from '../../hono/validation.js';
 import { logger } from '../../lib/logger.js';
 import { DatabaseUnavailableError, loadAdminContentList } from './loadAdminContentList.js';
+import { warmProductIndex } from '../suggestions/loadSuggestions.js';
 import { loadContentCounts } from './loadContentCounts.js';
 
 export function registerAdminContentRoutes(app: Hono<AppEnv>): void {
@@ -47,6 +48,7 @@ export function registerAdminContentRoutes(app: Hono<AppEnv>): void {
   app.get(ApiRoute.AdminContentCounts, async function getAdminContentCounts(c) {
     const shop = getShopSession(c);
     if (!shop) return jsonError(c, ApiErrorCode.NoOrg);
+    warmProductIndex(shop);
     try {
       const body = await loadContentCounts({ orgId: shop.orgId, token: shop.token });
       c.header('Cache-Control', 'no-store');
@@ -56,4 +58,5 @@ export function registerAdminContentRoutes(app: Hono<AppEnv>): void {
       logger('getAdminContentCounts', ApiRoute.AdminContentCounts, err, { org_id: shop.orgId });
       return jsonError(c, ApiErrorCode.ServiceUnavailable);
     }
-  });}
+  });
+}

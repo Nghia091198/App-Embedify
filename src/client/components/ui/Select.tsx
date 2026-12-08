@@ -165,7 +165,7 @@ export function Select({
           isInline && open && 'ring-2 ring-primary',
         )}
       >
-        {isChip ? <span className="shrink-0 text-on-surface-variant">{label}:</span> : null}
+        {isChip ? <span className={cn('shrink-0', active ? 'text-on-primary/75' : 'text-on-surface-variant')}>{label}:</span> : null}
         <span id={`${baseId}-value`} className={cn('min-w-0 truncate', isChip && 'font-medium', fullWidth && 'flex-1 text-left')}>
           {selected?.label ?? ''}
         </span>

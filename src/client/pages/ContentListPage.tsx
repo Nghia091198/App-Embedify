@@ -1,3 +1,4 @@
+import { TourTarget } from '@/client/content/onboardingTour';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import {
@@ -128,10 +129,12 @@ export function ContentListPage({ contentType }: ContentListPageProps) {
           <p className="mt-1 text-sm text-on-surface-variant">Tìm và quản lý vị trí hiển thị sản phẩm trên cửa hàng.</p>
         </header>
 
+        <div data-tour={TourTarget.ContentTypes}>
         <ContentTypeTabs current={contentType} linkSearch={applyContentListQuery(search, { ...query, page: 1 })} counts={typeCounts} />
+        </div>
 
         <section className="rounded-xl border border-outline-variant bg-surface shadow-card">
-          <div className="p-4">
+          <div data-tour={TourTarget.ContentFilters} className="p-4">
             <ContentFilterBar
               search={text}
               onSearchChange={setText}
@@ -160,6 +163,7 @@ export function ContentListPage({ contentType }: ContentListPageProps) {
           )}
 
           {data && (data.items.length > 0 || query.page > 1) ? (
+            <div data-tour={TourTarget.ContentPaging}>
             <ContentPager
               page={query.page}
               pageSize={query.pageSize}
@@ -177,6 +181,7 @@ export function ContentListPage({ contentType }: ContentListPageProps) {
               onChange={(page) => updateQuery({ ...query, page })}
               onPageSizeChange={changePageSize}
             />
+            </div>
           ) : null}
         </section>
     </PageFrame>

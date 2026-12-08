@@ -11,6 +11,7 @@ import { BrandMark } from '@/client/components/brand/BrandMark';
 import { Icon } from '@/client/components/ui/Icon';
 import { useCarriedNavigation } from '@/client/hooks/useCarriedNavigation';
 import { BADGE_CLASS } from '@/client/components/plan/sidebarBadgeClass';
+import { TourTarget } from '@/client/content/onboardingTour';
 import { cn } from '@/client/lib/cn';
 import { sidebarBadge, type SidebarBadge } from '@/client/lib/planView';
 import type { AdminPlanResponse } from '@/shared/types/adminApi';
@@ -20,6 +21,7 @@ interface NavItem {
   icon: string;
   path: string;
   isActive: (pathname: string) => boolean;
+  tourTarget?: TourTarget;
 }
 
 interface NavGroup {
@@ -40,16 +42,17 @@ const NAV_GROUPS: readonly NavGroup[] = [
         isActive: (pathname) => isPathUnder(pathname, AppRoute.Dashboard) && pathname !== AppRoute.DashboardEvents,
       },
       {
-        label: 'Sự kiện ghi nhận',
-        icon: 'ads_click',
-        path: AppRoute.DashboardEvents,
-        isActive: (pathname) => pathname === AppRoute.DashboardEvents,
-      },
-      {
         label: 'Thiết lập nội dung',
         icon: 'article',
         path: contentListPath(DEFAULT_CONTENT_TYPE),
         isActive: (pathname) => isPathUnder(pathname, AppRoute.Content),
+        tourTarget: TourTarget.NavContent,
+      },
+      {
+        label: 'Sự kiện ghi nhận',
+        icon: 'ads_click',
+        path: AppRoute.DashboardEvents,
+        isActive: (pathname) => pathname === AppRoute.DashboardEvents,
       },
       {
         label: 'Lịch sử',
@@ -109,11 +112,12 @@ const FOOTER_ITEMS: readonly NavItem[] = [FOX_THEME_ITEM, ABOUT_ITEM];
 interface AppDrawerProps {
   appName: string;
   shopName: string;
+  loginEmail?: string | null;
   collapsed: boolean;
   plan: AdminPlanResponse | null;
 }
 
-export function AppDrawer({ appName, shopName, collapsed, plan }: AppDrawerProps) {
+export function AppDrawer({ appName, shopName, loginEmail = null, collapsed, plan }: AppDrawerProps) {
   const { pathname } = useLocation();
   const { toLocation } = useCarriedNavigation();
   const navGroups = plan?.enforced ? [...NAV_GROUPS, PLAN_NAV_GROUP] : NAV_GROUPS;
@@ -134,14 +138,23 @@ export function AppDrawer({ appName, shopName, collapsed, plan }: AppDrawerProps
       <div
         className={cn(
           'flex min-h-10 items-center gap-2 rounded-xl bg-sidebar-active text-on-sidebar-active',
-          collapsed ? 'size-10 justify-center' : 'px-3',
+          collapsed ? 'size-10 justify-center' : 'px-3 py-2',
         )}
-        title={shopName}
+        title={loginEmail ? `${shopName}\n${loginEmail}` : shopName}
         role="group"
         aria-label={`Shop ${shopName}`}
       >
-        <Icon name="storefront" className="text-[20px]" />
-        {collapsed ? null : <span className="truncate text-sm font-medium">{shopName}</span>}
+        <Icon name="storefront" className="shrink-0 text-[20px]" />
+        {collapsed ? null : (
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate text-sm font-medium">{shopName}</span>
+            {loginEmail ? (
+              <span data-login-email className="truncate text-xs text-on-sidebar">
+                {loginEmail}
+              </span>
+            ) : null}
+          </span>
+        )}
       </div>
 
       <nav aria-label="Điều hướng chính" className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
@@ -178,6 +191,7 @@ function DrawerLink({ item, active, collapsed, to, badge }: DrawerLinkProps) {
   return (
     <Link
       to={to}
+      data-tour={item.tourTarget}
       title={collapsed ? item.label : undefined}
       aria-label={collapsed ? item.label : undefined}
       aria-current={active ? 'page' : undefined}

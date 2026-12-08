@@ -1,3 +1,4 @@
+import { TourTarget } from '@/client/content/onboardingTour';
 import { useCallback } from 'react';
 import { useLocation, useSearchParams } from 'react-router';
 import {
@@ -108,17 +109,20 @@ export function DashboardPage() {
           <p className="mt-1 text-sm text-on-surface-variant">Block mang lại bao nhiêu lượt bấm và thêm giỏ trên website.</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <TrackingRangeTabs
-            value={range}
-            onChange={(next) => setQueryValue(TRACKING_RANGE_QUERY_KEY, next, DEFAULT_TRACKING_RANGE)}
-          />
-          <Button onClick={() => go(contentListPath(DEFAULT_CONTENT_TYPE))}>
+          <div data-tour={TourTarget.DashRange}>
+            <TrackingRangeTabs
+              value={range}
+              onChange={(next) => setQueryValue(TRACKING_RANGE_QUERY_KEY, next, DEFAULT_TRACKING_RANGE)}
+            />
+          </div>
+          <Button data-tour={TourTarget.DashAddBlock} onClick={() => go(contentListPath(DEFAULT_CONTENT_TYPE))}>
             <Icon name="add" className="text-[20px]" />
             Gắn block
           </Button>
         </div>
       </header>
 
+      <div data-tour={TourTarget.DashReport} className="flex flex-col gap-4">
       <TrackingReport
         summary={report.summary}
         events={report.events}
@@ -130,6 +134,7 @@ export function DashboardPage() {
         blockTarget={blockTarget}
         allEventsTarget={allEventsTarget}
       />
+      </div>
 
       {state.phase === DashboardPhase.Loading ? (
         <div role="status" aria-label="Đang tải tổng quan" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -156,11 +161,13 @@ export function DashboardPage() {
               Số liệu chỉ tính trên các block mới nhất vì shop có rất nhiều block.
             </p>
           ) : null}
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          <div data-tour={TourTarget.DashAttention} className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
             <AttentionList items={state.data.attention} onOpen={openAttention} />
             <QuickActions actions={quickActions} />
           </div>
-          <RecentActivity items={state.data.recent} onSeeAll={() => go(AppRoute.History)} />
+          <div data-tour={TourTarget.DashRecent}>
+            <RecentActivity items={state.data.recent} onSeeAll={() => go(AppRoute.History)} />
+          </div>
         </>
       ) : null}
     </PageFrame>

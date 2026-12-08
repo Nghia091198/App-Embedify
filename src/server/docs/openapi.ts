@@ -4,6 +4,7 @@ import { adminContentsParamSchema, adminContentsQuerySchema } from '../../shared
 import { contentBlocksParamSchema, contentBlocksQuerySchema, saveBlocksBodySchema } from '../../shared/schemas/blocks.js';
 import { adminHistoryQuerySchema } from '../../shared/schemas/history.js';
 import { cartAddBodySchema, cartAddQuerySchema, publicBlocksQuerySchema } from '../../shared/schemas/publicApi.js';
+import { sendSupportMessageBodySchema, supportMessagesQuerySchema } from '../../shared/schemas/support.js';
 import { trackEventsBatchSchema } from '../../shared/schemas/trackEvents.js';
 import {
   trackingEventLogQuerySchema,
@@ -11,6 +12,7 @@ import {
   trackingSummaryQuerySchema,
 } from '../../shared/schemas/trackingReport.js';
 import { SESSION_COOKIE } from '../haravan/auth/config.js';
+import { telegramUpdateSchema } from '../support/telegramUpdate.js';
 
 type HttpMethod = 'get' | 'post' | 'put';
 type ParameterLocation = 'query' | 'path';
@@ -51,6 +53,9 @@ const OPERATIONS: readonly OperationSpec[] = [
   { method: 'get', path: ApiRoute.AdminTrackingSummary, tag: 'Báo cáo tracking', summary: 'Tổng hợp theo khoảng thời gian: tổng, kỳ trước, cột biểu đồ, top sản phẩm, top nội dung', admin: true, query: trackingSummaryQuerySchema, response: 'TrackingSummary' },
   { method: 'get', path: ApiRoute.AdminTrackingEvents, tag: 'Báo cáo tracking', summary: 'Sự kiện gần nhất (phân trang bằng cursor)', admin: true, query: trackingEventsQuerySchema, response: 'TrackingEvents' },
   { method: 'get', path: ApiRoute.AdminTrackingEventLog, tag: 'Báo cáo tracking', summary: 'Nhật ký sự kiện: lọc, phân trang theo trang; format=csv để tải về', admin: true, query: trackingEventLogQuerySchema, response: 'TrackingEventLog', csv: true },
+  { method: 'get', path: ApiRoute.AdminSupportMessages, tag: 'Chat hỗ trợ', summary: 'Tin nhắn hỗ trợ của shop (after = chỉ lấy tin mới hơn id này)', admin: true, query: supportMessagesQuerySchema },
+  { method: 'post', path: ApiRoute.AdminSupportMessages, tag: 'Chat hỗ trợ', summary: 'Shop gửi tin nhắn; chuyển sang Telegram của đội hỗ trợ', admin: true, body: sendSupportMessageBodySchema },
+  { method: 'post', path: ApiRoute.TelegramWebhook, tag: 'Chat hỗ trợ', summary: 'Telegram gửi tin trả lời của đội hỗ trợ (cần header X-Telegram-Bot-Api-Secret-Token)', admin: false, body: telegramUpdateSchema },
 ];
 
 function toOpenApiPath(path: string): string {

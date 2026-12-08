@@ -7,6 +7,8 @@ import type { ContentRef } from '@/shared/types/widget';
 
 export const SUGGESTIONS_TIMEOUT_MS = 30_000;
 export const ANALYZING_NOTICE_DELAY_MS = 1_500;
+export const PREPARING_POLL_MS = 3_000;
+export const MAX_PREPARING_POLLS = 40;
 
 export interface ProductSuggestions {
   items: SuggestedProduct[];
@@ -41,8 +43,11 @@ export function useProductSuggestions({ enabled, content, excludeIds, refreshKey
   const [analyzing, setAnalyzing] = useState(false);
   const [failedKey, setFailedKey] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const requestKey = contentKey === null ? null : `${contentKey}|${refreshKey}|${attempt}`;
+  const [poll, setPoll] = useState(0);
+  const baseKey = contentKey === null ? null : `${contentKey}|${refreshKey}|${attempt}`;
+  const requestKey = baseKey === null ? null : `${baseKey}|${poll}`;
   const startedKeyRef = useRef<string | null>(null);
+  const pollsRef = useRef<{ baseKey: string | null; count: number }>({ baseKey: null, count: 0 });
   const contentRef = useRef(content);
 
   useEffect(() => {
@@ -56,6 +61,7 @@ export function useProductSuggestions({ enabled, content, excludeIds, refreshKey
     const ctrl = new AbortController();
     const guard = withTimeout(ctrl.signal, SUGGESTIONS_TIMEOUT_MS);
     const noticeTimer = setTimeout(() => setAnalyzing(true), ANALYZING_NOTICE_DELAY_MS);
+    let pollTimer: ReturnType<typeof setTimeout> | undefined;
     let finished = false;
 
     setPending(true);
@@ -68,7 +74,16 @@ export function useProductSuggestions({ enabled, content, excludeIds, refreshKey
       clearTimeout(noticeTimer);
       if (ctrl.signal.aborted) return;
       finished = true;
-      if (r.ok && r.data) {
+      if (r.ok && r.data?.preparing) {
+        const polls = pollsRef.current.baseKey === baseKey ? pollsRef.current.count : 0;
+        if (polls < MAX_PREPARING_POLLS) {
+          pollsRef.current = { baseKey, count: polls + 1 };
+          setAnalyzing(true);
+          pollTimer = setTimeout(() => setPoll((n) => n + 1), PREPARING_POLL_MS);
+          return;
+        }
+        setFailedKey(requestKey);
+      } else if (r.ok && r.data) {
         setLoaded({ contentKey, items: r.data.items, basis: r.data.basis });
       } else {
         setFailedKey(requestKey);
@@ -80,10 +95,11 @@ export function useProductSuggestions({ enabled, content, excludeIds, refreshKey
     return () => {
       ctrl.abort();
       clearTimeout(noticeTimer);
+      clearTimeout(pollTimer);
       guard.dispose();
       if (!finished) startedKeyRef.current = null;
     };
-  }, [enabled, contentKey, requestKey]);
+  }, [enabled, contentKey, baseKey, requestKey]);
 
   const visible = loaded && loaded.contentKey === contentKey ? loaded : null;
   const items = useMemo(

@@ -3,6 +3,7 @@ import { pingDatabase } from './db/health.js';
 import { getHaravanAuthConfig, missingHaravanEnv } from './haravan/auth/config.js';
 import { HONO_ROUTES } from './hono/app.js';
 import { logger, loggerSettings } from './lib/logger.js';
+import { getSupportChatConfig, missingSupportChatEnv } from './support/config.js';
 import { getTrackingConfig } from './widget/tracking/config.js';
 
 /**
@@ -32,4 +33,8 @@ export async function logStartupReport(mode: string): Promise<void> {
     billing_enabled: getBillingConfig().enabled,
     tracking_enabled: getTrackingConfig().enabled,
   });
+
+  const supportMissing = missingSupportChatEnv();
+  if (supportMissing.length) logger.warn('support chat disabled', { missing: supportMissing });
+  else logger.info('support chat enabled', { telegram_chat_id: getSupportChatConfig().chatId });
 }

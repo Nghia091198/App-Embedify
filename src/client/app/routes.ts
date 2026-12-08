@@ -235,6 +235,23 @@ export function settingsPath(section: SettingsSection = DEFAULT_SETTINGS_SECTION
   return fillPath(AppRoute.SettingsSection, { tab: section });
 }
 
+function pathSegments(pathname: string): string[] {
+  return pathname.split('/').filter(Boolean);
+}
+
+const CONTENT_SEGMENT = AppRoute.Content.slice(1);
+const CONTENT_EDITOR_MIN_SEGMENTS = 3;
+
+export function isContentListPath(pathname: string): boolean {
+  const segments = pathSegments(pathname);
+  return segments.length === 2 && segments[0] === CONTENT_SEGMENT && parseContentSlug(segments[1]) !== null;
+}
+
+export function isContentEditorPath(pathname: string): boolean {
+  const segments = pathSegments(pathname);
+  return segments.length >= CONTENT_EDITOR_MIN_SEGMENTS && segments[0] === CONTENT_SEGMENT && parseContentSlug(segments[1]) !== null;
+}
+
 export function isPathUnder(pathname: string, route: AppRoute): boolean {
   return pathname === route || pathname.startsWith(`${route}/`);
 }

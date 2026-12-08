@@ -1,5 +1,5 @@
 import { Pagination } from '@/client/components/ui/Pagination';
-import { CONTENT_LIST_PAGE_SIZES } from '@/shared/constants/contentList';
+import { CONTENT_LIST_MAX_PAGE, CONTENT_LIST_PAGE_SIZES } from '@/shared/constants/contentList';
 
 interface ContentPagerProps {
   page: number;
@@ -20,6 +20,7 @@ export function ContentPager({ page, pageSize, itemCount, total, hasMore, onChan
       total={total}
       hasMore={hasMore}
       onChange={onChange}
+      maxPage={CONTENT_LIST_MAX_PAGE}
       pageSizeControl={{ value: pageSize, options: CONTENT_LIST_PAGE_SIZES, onChange: onPageSizeChange }}
     />
   );

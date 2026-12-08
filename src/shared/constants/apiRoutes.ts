@@ -38,6 +38,9 @@ export const ApiRoute = {
   AdminProductSnapshots: '/api/admin/product-snapshots',
   AdminSnippetInstall: '/api/admin/snippet/install',
   AdminThemeStatus: '/api/admin/theme-status',
+  AdminSupportMessages: '/api/admin/support/messages',
+
+  TelegramWebhook: '/api/telegram/webhook',
 
   WebhookSubscribe: '/api/webhook/subscribe',
   WebhookStatus: '/api/webhook/status',

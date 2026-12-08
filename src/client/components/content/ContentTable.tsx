@@ -1,3 +1,4 @@
+import { TourTarget } from '@/client/content/onboardingTour';
 import type { ReactNode } from 'react';
 import { Button, ButtonVariant } from '@/client/components/ui/Button';
 import { ListRowThumbnail } from '@/client/components/ListRowThumbnail';
@@ -104,7 +105,7 @@ function ContentRow({ contentType, row, onOpen }: { contentType: ContentType; ro
         </div>
       </td>
       <td className="px-4 py-3 text-right">
-        <Button variant={configured ? ButtonVariant.Outlined : ButtonVariant.Tonal} onClick={() => onOpen(row)}>
+        <Button variant={configured ? ButtonVariant.Outlined : ButtonVariant.Tonal} data-tour={TourTarget.ContentOpen} onClick={() => onOpen(row)}>
           {configured ? 'Chỉnh sửa' : '+ Gắn block'}
         </Button>
       </td>

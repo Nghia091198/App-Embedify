@@ -1,3 +1,4 @@
+import { TourTarget } from '@/client/content/onboardingTour';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ChevronDown, Loader2, MoveLeft } from 'lucide-react';
 import { useConfig } from '@/client/hooks/useConfig';
@@ -188,7 +189,7 @@ export function SettingsTab({ section, onSectionChange, onBackToContent }: Setti
       <Toast message={toastMessage} onDismiss={dismissToast} variant={toastVariant} />
 
       <div className="flex flex-wrap items-center gap-2 border-b border-outline-variant bg-surface px-4">
-        <div role="tablist" aria-label="Mục cấu hình" className="flex min-w-0 flex-1 items-center">
+        <div data-tour={TourTarget.SettingsTabs} role="tablist" aria-label="Mục cấu hình" className="flex min-w-0 flex-1 items-center">
           {SUB_TABS.map((t) => (
             <button
               key={t.key}
@@ -216,6 +217,7 @@ export function SettingsTab({ section, onSectionChange, onBackToContent }: Setti
             Quay lại
           </button>
           <button
+            data-tour={TourTarget.SettingsSave}
             type="button"
             onClick={() => void save()}
             disabled={saveDisabled}
@@ -239,6 +241,7 @@ export function SettingsTab({ section, onSectionChange, onBackToContent }: Setti
             <div className="overflow-hidden rounded-xl border border-outline-variant bg-surface divide-y divide-line shadow-card">
               <SettingsAccordionItem
                 id="settings-acc-color"
+                tourTarget={TourTarget.SettingsColor}
                 title="Màu chủ đạo Loop Item"
                 description="Nút, viền brand, giá, quickview trên storefront"
                 expanded={openAccordions.has('color')}
@@ -253,6 +256,7 @@ export function SettingsTab({ section, onSectionChange, onBackToContent }: Setti
 
               <SettingsAccordionItem
                 id="settings-acc-display"
+                tourTarget={TourTarget.SettingsDisplay}
                 title="Thiết lập Loop Item"
                 description="Giá, thumbnail và quickview"
                 expanded={openAccordions.has('display')}
@@ -300,6 +304,7 @@ export function SettingsTab({ section, onSectionChange, onBackToContent }: Setti
 
               <SettingsAccordionItem
                 id="settings-acc-commerce"
+                tourTarget={TourTarget.SettingsCommerce}
                 title="Tính năng mua hàng"
                 description="Nút mua / liên hệ"
                 expanded={openAccordions.has('commerce')}
@@ -367,12 +372,14 @@ export function SettingsTab({ section, onSectionChange, onBackToContent }: Setti
 
         {subTab === SubTab.ThemeCart && (
           <div className={`${PAGE_WIDTH_CLASS} space-y-6`}>
-            <ThemeSyncSection
-              theme={theme}
-              mode={draft.theme_render_mode}
-              onModeChange={(m) => patch('theme_render_mode', m)}
-            />
-            <section aria-label="Số lượng giỏ hàng trên theme" className="rounded-xl border border-outline-variant bg-surface p-4 shadow-card">
+            <div data-tour={TourTarget.ThemeSync}>
+              <ThemeSyncSection
+                theme={theme}
+                mode={draft.theme_render_mode}
+                onModeChange={(m) => patch('theme_render_mode', m)}
+              />
+            </div>
+            <section data-tour={TourTarget.CartBadge} aria-label="Số lượng giỏ hàng trên theme" className="rounded-xl border border-outline-variant bg-surface p-4 shadow-card">
               {themeHandlesCart && (
                 <p className="mb-3 rounded-lg bg-tone-green-bg px-3 py-2 text-xs text-on-surface">
                   Theme của bạn tự cập nhật số lượng giỏ hàng — không cần điền ô này.
@@ -533,7 +540,9 @@ function SettingsAccordionItem({
   expanded,
   onToggle,
   children,
+  tourTarget,
 }: {
+  tourTarget?: TourTarget;
   id: string;
   title: string;
   description: string;
@@ -543,7 +552,7 @@ function SettingsAccordionItem({
 }) {
   const triggerId = `${id}-trigger`;
   return (
-    <div className="bg-surface">
+    <div data-tour={tourTarget} className="bg-surface">
       <button
         type="button"
         id={triggerId}

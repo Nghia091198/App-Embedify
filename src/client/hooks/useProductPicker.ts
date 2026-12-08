@@ -1,26 +1,39 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
+import { useProductCollections } from '@/client/hooks/useProductCollections';
 import { useDebouncedValue } from '@/client/hooks/useDebouncedValue';
 import { withTimeout } from '@/client/lib/requestTimeout';
-import { listProductCollections, listProducts } from '@/client/services/productsService';
+import { listProducts } from '@/client/services/productsService';
 import { ProductStockFilter } from '@/shared/constants/productStock';
-import type { AdminContentListItem, ProductCustomCollectionItem } from '@/shared/types/widget';
+import type { AdminContentListItem } from '@/shared/types/widget';
 
 const SEARCH_DEBOUNCE_MS = 300;
 export const PICKER_REQUEST_TIMEOUT_MS = 20_000;
 
-export function useProductPicker({ enabled }: { enabled: boolean }) {
+interface ProductPickerOptions {
+  enabled: boolean;
+  requireCollection?: boolean;
+  loadCollections?: boolean;
+  initialCollectionId?: string;
+}
+
+export function useProductPicker({
+  enabled,
+  requireCollection = false,
+  loadCollections = true,
+  initialCollectionId = '',
+}: ProductPickerOptions) {
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search, SEARCH_DEBOUNCE_MS);
-  const [collectionId, setCollectionId] = useState('');
+  const [collectionId, setCollectionId] = useState(initialCollectionId);
   const [stock, setStock] = useState<ProductStockFilter>(ProductStockFilter.All);
-  const [collections, setCollections] = useState<ProductCustomCollectionItem[]>([]);
-  const [collectionsLoading, setCollectionsLoading] = useState(false);
+  const { collections, loading: collectionsLoading } = useProductCollections(enabled && loadCollections);
   const [items, setItems] = useState<AdminContentListItem[]>([]);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const productsEnabled = enabled && (!requireCollection || collectionId !== '');
 
   useLayoutEffect(() => {
     setPage(1);
@@ -30,20 +43,7 @@ export function useProductPicker({ enabled }: { enabled: boolean }) {
   }, [debouncedSearch, collectionId, stock]);
 
   useEffect(() => {
-    if (!enabled) return;
-    const ctrl = new AbortController();
-    void (async () => {
-      setCollectionsLoading(true);
-      const r = await listProductCollections(ctrl.signal);
-      if (ctrl.signal.aborted) return;
-      setCollections(r.ok && Array.isArray(r.data?.items) ? r.data.items : []);
-      setCollectionsLoading(false);
-    })();
-    return () => ctrl.abort();
-  }, [enabled]);
-
-  useEffect(() => {
-    if (!enabled) return;
+    if (!productsEnabled) return;
     const ctrl = new AbortController();
     const guard = withTimeout(ctrl.signal, PICKER_REQUEST_TIMEOUT_MS);
     void (async () => {
@@ -67,7 +67,7 @@ export function useProductPicker({ enabled }: { enabled: boolean }) {
       guard.dispose();
       ctrl.abort();
     };
-  }, [enabled, debouncedSearch, page, collectionId, stock, attempt]);
+  }, [productsEnabled, debouncedSearch, page, collectionId, stock, attempt]);
 
   const retry = useCallback(() => {
     setPage(1);

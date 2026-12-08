@@ -36,10 +36,12 @@ describe('parseContentListQuery', () => {
   });
 
   it('page sai thì về 1', () => {
-    for (const page of ['0', '-1', 'abc', '2.5', '', '1001', '99999', '1e2', ' ']) {
+    for (const page of ['0', '-1', 'abc', '2.5', '', '10000', '99999', '1e2', ' ']) {
       expect(parseContentListQuery(`?page=${page}`).page).toBe(1);
     }
     expect(parseContentListQuery('?page=1000').page).toBe(1000);
+    expect(parseContentListQuery('?page=1070').page).toBe(1070);
+    expect(parseContentListQuery('?page=9999').page).toBe(9999);
     expect(parseContentListQuery('?page=007').page).toBe(7);
   });
 

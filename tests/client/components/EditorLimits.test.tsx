@@ -112,11 +112,12 @@ describe('editor với giới hạn 10 block / 15 sản phẩm', () => {
     await act(async () => root.unmount());
   });
 
-  it('block có đủ 15 sản phẩm: hiện 15 / 15, khoá Thêm sản phẩm, vẫn xoá và sắp xếp được', async () => {
+  it('block có đủ 15 sản phẩm: hiện 15 / 15, khoá Xem thêm sản phẩm, vẫn xoá và sắp xếp được', async () => {
     const products = Array.from({ length: MAX_PRODUCTS }, (_, index) => snapshot(index));
     const onRemove = vi.fn();
     const { el, root } = await mountInto(
       <BlockProductsTab
+        ordinal={1}
         products={products}
         maxProducts={MAX_PRODUCTS}
         suggestions={suggestions}
@@ -127,7 +128,7 @@ describe('editor với giới hạn 10 block / 15 sản phẩm', () => {
     );
     expect(el.textContent).toContain('15 / 15');
     expect(el.querySelectorAll('ul[aria-label="Sản phẩm trong block"] > li')).toHaveLength(15);
-    const add = [...el.querySelectorAll('button')].find((button) => button.textContent?.includes('Thêm sản phẩm')) as HTMLButtonElement;
+    const add = [...el.querySelectorAll('button')].find((button) => button.textContent?.includes('Xem thêm sản phẩm')) as HTMLButtonElement;
     expect(add.disabled).toBe(true);
     await act(async () => (el.querySelector('[aria-label="Xóa Sản phẩm 3 khỏi block"]') as HTMLButtonElement).click());
     expect(onRemove).toHaveBeenCalledWith('1003');
@@ -137,6 +138,7 @@ describe('editor với giới hạn 10 block / 15 sản phẩm', () => {
   it('14 sản phẩm: vẫn còn chỗ để thêm', async () => {
     const { el, root } = await mountInto(
       <BlockProductsTab
+        ordinal={1}
         products={Array.from({ length: MAX_PRODUCTS - 1 }, (_, index) => snapshot(index))}
         maxProducts={MAX_PRODUCTS}
         suggestions={suggestions}
@@ -145,7 +147,7 @@ describe('editor với giới hạn 10 block / 15 sản phẩm', () => {
         onReorder={vi.fn()}
       />,
     );
-    const add = [...el.querySelectorAll('button')].find((button) => button.textContent?.includes('Thêm sản phẩm')) as HTMLButtonElement;
+    const add = [...el.querySelectorAll('button')].find((button) => button.textContent?.includes('Xem thêm sản phẩm')) as HTMLButtonElement;
     expect(add.disabled).toBe(false);
     await act(async () => root.unmount());
   });

@@ -32,3 +32,9 @@ export function mergeShopInfoEmail(shopInfo: unknown, email: string | null): Har
   }
   return base;
 }
+
+export function operatorEmailOf(userEmail: string | null | undefined, shopInfo: unknown): string | null {
+  const ownEmail = userEmail?.trim();
+  if (ownEmail && !isHaravanServiceEmail(ownEmail)) return ownEmail;
+  return emailFromShopInfo(shopInfo);
+}

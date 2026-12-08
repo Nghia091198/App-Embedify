@@ -1,3 +1,4 @@
+import { TourTarget } from '@/client/content/onboardingTour';
 import { useCallback, useEffect, useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import {
@@ -55,12 +56,14 @@ export function HistoryPage() {
             <h1 className="text-2xl font-medium text-on-surface">Lịch sử hoạt động</h1>
             <p className="mt-1 text-sm text-on-surface-variant">Theo dõi thay đổi trên các block sản phẩm.</p>
           </div>
-          <Button variant={ButtonVariant.Outlined} onClick={() => expansion.setAll(!expansion.expandAll)}>
+          <Button data-tour={TourTarget.HistoryExpand} variant={ButtonVariant.Outlined} onClick={() => expansion.setAll(!expansion.expandAll)}>
             {expansion.expandAll ? 'Thu gọn tất cả' : 'Mở rộng tất cả'}
           </Button>
         </header>
 
-        <HistoryFilters filter={filter} actors={actors} onChange={updateFilter} />
+        <div data-tour={TourTarget.HistoryFilters}>
+          <HistoryFilters filter={filter} actors={actors} onChange={updateFilter} />
+        </div>
 
         {state.phase === HistoryPhase.Loading ? <HistorySkeleton /> : null}
         {state.phase === HistoryPhase.Error ? <HistoryError requestId={state.requestId} onRetry={reload} /> : null}
@@ -68,7 +71,9 @@ export function HistoryPage() {
           <HistoryEmpty filtered={filtered} onClearFilters={clearFilters} />
         ) : null}
         {days.length > 0 ? (
-          <HistoryTree days={days} isOpen={expansion.isOpen} onToggle={expansion.toggle} onOpenContent={openContent} />
+          <div data-tour={TourTarget.HistoryTimeline}>
+            <HistoryTree days={days} isOpen={expansion.isOpen} onToggle={expansion.toggle} onOpenContent={openContent} />
+          </div>
         ) : null}
 
         {state.phase === HistoryPhase.Ready && state.more === HistoryMoreState.Error ? (

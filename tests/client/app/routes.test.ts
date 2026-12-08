@@ -3,6 +3,8 @@ import {
   applyBlockParam,
   AppRoute,
   breadcrumbsOf,
+  isContentEditorPath,
+  isContentListPath,
   carryHaravanSearch,
   contentEditorPath,
   contentListPath,
@@ -308,6 +310,24 @@ describe('isPathUnder', () => {
     expect(isPathUnder('/content/articles', AppRoute.Content)).toBe(true);
     expect(isPathUnder('/contents', AppRoute.Content)).toBe(false);
     expect(isPathUnder('/history', AppRoute.Content)).toBe(false);
+  });
+});
+
+describe('nhận biết trang danh sách và trang soạn block', () => {
+  it('danh sách nội dung: /content/<loại>', () => {
+    expect(isContentListPath('/content/articles')).toBe(true);
+    expect(isContentListPath('/content/products')).toBe(true);
+    expect(isContentListPath('/content')).toBe(false);
+    expect(isContentListPath('/content/unknown')).toBe(false);
+    expect(isContentListPath('/content/pages/5')).toBe(false);
+  });
+
+  it('trang soạn block: bài viết, trang, sản phẩm', () => {
+    expect(isContentEditorPath('/content/articles/9/5')).toBe(true);
+    expect(isContentEditorPath('/content/pages/5')).toBe(true);
+    expect(isContentEditorPath('/content/products/7')).toBe(true);
+    expect(isContentEditorPath('/content/articles')).toBe(false);
+    expect(isContentEditorPath('/dashboard/events/1')).toBe(false);
   });
 });
 

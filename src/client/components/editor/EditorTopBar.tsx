@@ -1,3 +1,4 @@
+import { TourTarget } from '@/client/content/onboardingTour';
 import { Button } from '@/client/components/ui/Button';
 import { Icon } from '@/client/components/ui/Icon';
 import { cn } from '@/client/lib/cn';
@@ -61,8 +62,9 @@ export function EditorTopBar({
           href={liveStorefrontUrl}
           label="Xem trên website"
           disabledHint="Chưa có domain shop (đăng nhập lại) hoặc thiếu blog với bài viết."
+          tourTarget={TourTarget.ViewLive}
         />
-        <Button onClick={onSave} disabled={saving || !dirty || readOnly}>
+        <Button data-tour={TourTarget.Save} onClick={onSave} disabled={saving || !dirty || readOnly}>
           {saving ? 'Đang lưu…' : 'Lưu & xuất bản'}
         </Button>
       </div>
@@ -70,10 +72,11 @@ export function EditorTopBar({
   );
 }
 
-function TopBarLink({ href, label, disabledHint }: { href: string | null; label: string; disabledHint: string }) {
+function TopBarLink({ href, label, disabledHint, tourTarget }: { href: string | null; label: string; disabledHint: string; tourTarget?: TourTarget }) {
   const enabled = Boolean(href);
   return (
     <a
+      data-tour={tourTarget}
       href={href ?? '#'}
       target={enabled ? '_blank' : undefined}
       rel={enabled ? 'noopener noreferrer' : undefined}

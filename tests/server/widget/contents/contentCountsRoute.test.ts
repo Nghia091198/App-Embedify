@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { getHaravanSessionById, updateSessionTokens, refreshTokens, listDistinctConfiguredContentKeys, countHaravanContents } = vi.hoisted(
+const { getHaravanSessionById, updateSessionTokens, refreshTokens, listDistinctConfiguredContentKeys, countHaravanContents, warmProductIndex } = vi.hoisted(
   () => ({
+    warmProductIndex: vi.fn(),
     getHaravanSessionById: vi.fn(),
     updateSessionTokens: vi.fn(),
     refreshTokens: vi.fn(),
@@ -17,6 +18,10 @@ vi.mock('@/server/db/widgetBlocksConfigured.js', async (importOriginal) => ({
   listDistinctConfiguredContentKeys,
 }));
 vi.mock('@/server/haravan/services/contentCounts.js', () => ({ countHaravanContents }));
+vi.mock('@/server/widget/suggestions/loadSuggestions.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/server/widget/suggestions/loadSuggestions')>()),
+  warmProductIndex,
+}));
 vi.mock('@/server/widget/publicApi/handlers.js', () => ({ loadPublicBlocks: vi.fn() }));
 vi.mock('@/server/api/storefrontProxy.js', () => ({ addToStorefrontCart: vi.fn() }));
 vi.mock('@/server/lib/logger.js', () => ({
@@ -25,6 +30,7 @@ vi.mock('@/server/lib/logger.js', () => ({
 
 import { buildHonoApp, HONO_ROUTES } from '@/server/hono/app';
 import { ApiRoute } from '@/shared/constants/apiRoutes';
+import { clearContentTotalsCache } from '@/server/widget/contents/contentTotalsCache';
 
 const ORG_ID = '200000883969';
 
@@ -51,6 +57,7 @@ const get = (cookie: string | null = 'wg_sid=sess-1') =>
 describe('GET /api/admin/content-counts', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    clearContentTotalsCache();
     getHaravanSessionById.mockResolvedValue(sessionRow());
     countHaravanContents.mockResolvedValue({ article: 23, page: 9, product: 46 });
     listDistinctConfiguredContentKeys.mockImplementation(async (_org: string, type: string) =>
@@ -100,5 +107,25 @@ describe('GET /api/admin/content-counts', () => {
     const res = await get();
     expect(res.status).toBe(503);
     expect(await res.json()).toMatchObject({ error: 'service_unavailable', request_id: expect.any(String) });
+  });
+
+  it('mở danh sách thì làm ấm chỉ mục gợi ý của đúng shop (chạy nền, không chờ)', async () => {
+    await get();
+    expect(warmProductIndex).toHaveBeenCalledTimes(1);
+    expect(warmProductIndex.mock.calls[0]?.[0]).toMatchObject({ orgId: ORG_ID, token: 'access-1' });
+  });
+
+  it('số tổng Haravan được nhớ tạm: mở lại danh sách không đếm lại', async () => {
+    await get();
+    await get();
+    expect(countHaravanContents).toHaveBeenCalledTimes(1);
+    expect(listDistinctConfiguredContentKeys.mock.calls.length).toBeGreaterThan(3);
+  });
+
+  it('lần đếm lỗi hoặc thiếu loại thì không nhớ, lần sau đếm lại', async () => {
+    countHaravanContents.mockResolvedValueOnce({ article: null, page: 9, product: 46 });
+    await get();
+    await get();
+    expect(countHaravanContents).toHaveBeenCalledTimes(2);
   });
 });

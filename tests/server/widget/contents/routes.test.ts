@@ -179,7 +179,7 @@ describe('GET /api/admin/contents/:type', () => {
       expect(loadAdminContentList).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'empty' }));
     });
 
-    it.each(['0', '-1', '1001', 'abc', '2.5', ''])('page=%s → bỏ qua, dùng trang 1', async (page) => {
+    it.each(['0', '-1', '10000', 'abc', '2.5', ''])('page=%s → bỏ qua, dùng trang 1', async (page) => {
       const res = await get(`/api/admin/contents/article?page=${page}`);
       expect(res.status).toBe(200);
       expect(loadAdminContentList).toHaveBeenCalledWith(expect.objectContaining({ page: 1 }));

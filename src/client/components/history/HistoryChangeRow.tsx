@@ -2,7 +2,8 @@ import { IconBadge } from '@/client/components/ui/IconBadge';
 import { IconMeaning, IconSize, type IconTone, TONE_BY_MEANING } from '@/client/components/ui/iconTones';
 import { cn } from '@/client/lib/cn';
 import { ADDED_PRODUCTS_TEXT_PREFIX, HistoryChangeKind } from '@/client/lib/historyDescribe';
-import { actorInitials, type HistoryRowView } from '@/client/lib/historyTree';
+import { HistoryActorName } from '@/client/components/history/HistoryActorName';
+import type { HistoryRowView } from '@/client/lib/historyTree';
 
 interface KindStyle {
   icon: string;
@@ -37,15 +38,7 @@ export function HistoryChangeRow({ row, isLast }: HistoryChangeRowProps) {
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium text-on-surface">{row.text}</p>
         <p className="mt-0.5 flex items-center gap-1.5 text-xs text-on-surface-variant">
-          <span
-            aria-hidden
-            className="inline-flex size-[18px] shrink-0 items-center justify-center rounded-full bg-subtle text-[10px] font-medium text-on-surface"
-          >
-            {actorInitials(row.actorLabel)}
-          </span>
-          <span className="truncate" title={row.actorEmail ?? undefined}>
-            {row.actorLabel}
-          </span>
+          <HistoryActorName actor={{ label: row.actorLabel, email: row.actorEmail }} />
           <span aria-hidden>·</span>
           <span className="shrink-0">{row.time}</span>
         </p>

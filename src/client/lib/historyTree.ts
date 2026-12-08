@@ -12,6 +12,11 @@ export interface HistoryRowView extends HistoryChangeLine {
   actorEmail: string | null;
 }
 
+export interface HistoryActorView {
+  label: string;
+  email: string | null;
+}
+
 export interface HistoryContentGroup {
   key: string;
   contentType: ContentType;
@@ -20,6 +25,7 @@ export interface HistoryContentGroup {
   title: string;
   canOpen: boolean;
   rows: HistoryRowView[];
+  actors: HistoryActorView[];
 }
 
 export interface HistoryDayGroup {
@@ -102,6 +108,10 @@ export function actorInitials(label: string): string {
   return `${first.charAt(0)}${last.charAt(0)}`.toUpperCase();
 }
 
+function sameActor(a: HistoryActorView, b: HistoryActorView): boolean {
+  return a.email && b.email ? a.email === b.email : a.label === b.label;
+}
+
 export function actorLabelOf(actor: HistoryActor | null): string {
   return actor?.name?.trim() || actor?.email?.trim() || UNKNOWN_ACTOR_LABEL;
 }
@@ -144,6 +154,7 @@ export function buildHistoryTree(items: HistoryItem[], options: BuildOptions = {
         title: item.content_title.trim() || 'Nội dung',
         canOpen: false,
         rows: [],
+        actors: [],
       };
       contentIndex.set(contentKey, content);
       day.contents.push(content);
@@ -151,12 +162,14 @@ export function buildHistoryTree(items: HistoryItem[], options: BuildOptions = {
     if (!content.blogId && item.content_blog_id) content.blogId = item.content_blog_id;
     content.canOpen = canOpenContent(content.contentType, content.blogId);
     const time = `${pad(parts.hour)}:${pad(parts.minute)}`;
+    const actor: HistoryActorView = { label: actorLabelOf(item.actor), email: item.actor?.email ?? null };
+    if (!content.actors.some((known) => sameActor(known, actor))) content.actors.push(actor);
     for (const line of describeHistoryItem(item)) {
       content.rows.push({
         ...line,
         time,
-        actorLabel: actorLabelOf(item.actor),
-        actorEmail: item.actor?.email ?? null,
+        actorLabel: actor.label,
+        actorEmail: actor.email,
       });
       day.changeCount += 1;
     }

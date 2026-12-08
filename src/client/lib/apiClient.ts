@@ -4,6 +4,7 @@
  *  - credentials: 'include' mặc định, tự set JSON header khi truyền `json`
  *  - timeout (mặc định 20s), hỗ trợ AbortSignal để huỷ khi component unmount / đổi filter
  *  - gộp GET trùng đang chạy (dedupe) — 2 component gọi cùng URL chỉ tốn 1 request
+ *  - GET tự thử lại tối đa 3 lần (chờ 0,8s → 1,6s → 3,2s) khi quá giờ / lỗi mạng / 502-503-504 (Haravan thỉnh thoảng chậm lúc mở app)
  *  - 401 → phát sự kiện `api:unauthorized` (đăng ký bằng onUnauthorized) để xử lý tập trung
  *  - không throw: luôn trả ApiResult, caller kiểm tra `ok`
  *  - DEV: log từng call ra console + lưu 100 call gần nhất tại `window.__apiLog`, in-flight tại `window.__apiInflight()`
@@ -31,6 +32,8 @@ export interface ApiRequestOptions {
   timeoutMs?: number;
   /** Mặc định true với GET không có signal riêng. */
   dedupe?: boolean;
+  /** Mặc định true với GET. */
+  retry?: boolean;
   cache?: RequestCache;
 }
 
@@ -45,6 +48,9 @@ interface LogEntry {
 }
 
 const DEFAULT_TIMEOUT_MS = 20_000;
+export const API_MAX_RETRIES = 3;
+export const API_RETRY_BASE_DELAY_MS = 800;
+const RETRYABLE_STATUSES = new Set([502, 503, 504]);
 const LOG_LIMIT = 100;
 const isDev = Boolean((import.meta as { env?: { DEV?: boolean } }).env?.DEV);
 
@@ -168,16 +174,50 @@ async function execute<T>(method: string, url: string, opts: ApiRequestOptions):
   return result;
 }
 
+function isRetryable(result: ApiResult<unknown>): boolean {
+  return result.error === 'timeout' || result.error === 'network' || RETRYABLE_STATUSES.has(result.status);
+}
+
+export function retryDelayMs(retry: number): number {
+  return API_RETRY_BASE_DELAY_MS * 2 ** (retry - 1);
+}
+
+function waitBeforeRetry(retry: number, signal: AbortSignal | undefined): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, retryDelayMs(retry));
+    signal?.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(timer);
+        resolve();
+      },
+      { once: true },
+    );
+  });
+}
+
+async function executeWithRetry<T>(method: string, url: string, opts: ApiRequestOptions): Promise<ApiResult<T>> {
+  let result = await execute<T>(method, url, opts);
+  if (!(opts.retry ?? method === 'GET')) return result;
+  for (let retry = 1; retry <= API_MAX_RETRIES; retry += 1) {
+    if (!isRetryable(result) || opts.signal?.aborted) return result;
+    await waitBeforeRetry(retry, opts.signal);
+    if (opts.signal?.aborted) return result;
+    result = await execute<T>(method, url, opts);
+  }
+  return result;
+}
+
 export function apiRequest<T>(path: string, opts: ApiRequestOptions = {}): Promise<ApiResult<T>> {
   const method = opts.method ?? (opts.json !== undefined ? 'POST' : 'GET');
   const url = buildUrl(path, opts.query);
   const dedupe = opts.dedupe ?? (method === 'GET' && !opts.signal);
-  if (!dedupe) return execute<T>(method, url, opts);
+  if (!dedupe) return executeWithRetry<T>(method, url, opts);
 
   const key = `${method} ${url}`;
   const existing = inflight.get(key);
   if (existing) return existing as Promise<ApiResult<T>>;
-  const p = execute<T>(method, url, opts).finally(() => inflight.delete(key));
+  const p = executeWithRetry<T>(method, url, opts).finally(() => inflight.delete(key));
   inflight.set(key, p as Promise<ApiResult<unknown>>);
   return p;
 }

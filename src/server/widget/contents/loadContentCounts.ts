@@ -2,6 +2,7 @@ import { CONTENT_TYPES, type ContentType } from '../../../shared/constants/conte
 import type { AdminContentCountsResponse, ContentCountsEntry } from '../../../shared/types/adminApi.js';
 import { listDistinctConfiguredContentKeys } from '../../db/widgetBlocksConfigured.js';
 import { countHaravanContents } from '../../haravan/services/contentCounts.js';
+import { cachedContentTotals } from './contentTotalsCache.js';
 import { DatabaseUnavailableError } from './loadAdminContentList.js';
 
 async function configuredCounts(orgId: string): Promise<Record<ContentType, number>> {
@@ -16,7 +17,7 @@ async function configuredCounts(orgId: string): Promise<Record<ContentType, numb
 export async function loadContentCounts({ orgId, token }: { orgId: string; token: string }): Promise<AdminContentCountsResponse> {
   const [configured, totals] = await Promise.all([
     configuredCounts(orgId),
-    countHaravanContents(token).catch(() => null),
+    cachedContentTotals(orgId, () => countHaravanContents(token)).catch(() => null),
   ]);
   const entry = (type: ContentType): ContentCountsEntry => ({
     total: totals?.[type] ?? null,

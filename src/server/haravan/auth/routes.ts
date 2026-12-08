@@ -15,7 +15,7 @@ import { sendError } from '../../lib/http/sendError.js';
 import { ApiErrorCode } from '../../../shared/constants/apiErrors.js';
 import { ApiRoute } from '../../../shared/constants/apiRoutes.js';
 import { OAUTH_ERROR_PARAM, OAuthErrorCode } from '../../../shared/constants/oauthErrors.js';
-import { emailFromShopInfo } from '../../../shared/lib/shopInfo.js';
+import { emailFromShopInfo, operatorEmailOf } from '../../../shared/lib/shopInfo.js';
 import { normalizeOAuthCallbackBody, OAUTH_CALLBACK_PATHS, oauthCallbackBodyMiddleware } from './callbackBody.js';
 import { getHaravanAuthConfig, missingHaravanEnv, OAUTH_STATE_TTL_MS } from './config.js';
 import { buildAuthorizeUrl, exchangeCode, resolveIdentity } from './oauth.js';
@@ -177,6 +177,7 @@ async function meHandler(req: HaravanRequest, res: Response): Promise<void> {
   res.json({
     user_sub: s.user_sub,
     email: s.user_email,
+    login_email: operatorEmailOf(s.user_email, s.shop_info),
     name: s.user_name,
     orgid: s.orgid,
     orgname: s.orgname,

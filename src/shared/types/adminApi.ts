@@ -17,6 +17,7 @@ import type {
 export interface AuthMeResponse {
   user_sub?: string;
   email?: string | null;
+  login_email?: string | null;
   name?: string | null;
   orgid?: string | null;
   orgname?: string | null;
@@ -135,6 +136,8 @@ export interface SuggestedProduct {
 export interface AdminContentSuggestionsResponse {
   items: SuggestedProduct[];
   basis: SuggestionBasis;
+  /** Chỉ mục sản phẩm của shop đang được dựng: chưa có gợi ý, hỏi lại sau ít giây. */
+  preparing: boolean;
 }
 
 export interface AdminPlanResponse {

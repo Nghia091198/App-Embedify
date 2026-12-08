@@ -8,6 +8,8 @@ vi.mock('@/client/services/suggestionsService', () => ({ getContentSuggestions }
 
 import {
   ANALYZING_NOTICE_DELAY_MS,
+  MAX_PREPARING_POLLS,
+  PREPARING_POLL_MS,
   SUGGESTIONS_TIMEOUT_MS,
   useProductSuggestions,
   type ProductSuggestions,
@@ -33,7 +35,8 @@ const suggestion = (id: string, matched: string[] = []) => ({
   score: matched.length,
   matched,
 });
-const ok = (ids: string[], basis = 'related') => ({ ok: true, data: { items: ids.map((id) => suggestion(id)), basis } });
+const ok = (ids: string[], basis = 'related') => ({ ok: true, data: { items: ids.map((id) => suggestion(id)), basis, preparing: false } });
+const preparing = () => ({ ok: true, data: { items: [], basis: 'recent', preparing: true } });
 
 async function mount(node: React.ReactNode) {
   const el = document.createElement('div');
@@ -185,5 +188,57 @@ describe('useProductSuggestions (gọi server)', () => {
     expect(latest?.failed).toBe(true);
     expect(latest?.loading).toBe(false);
     await act(async () => root.unmount());
+  });
+
+  it('server đang chuẩn bị chỉ mục: giữ trạng thái đang phân tích, tự hỏi lại sau 3 giây, không báo lỗi', async () => {
+    vi.useFakeTimers();
+    getContentSuggestions.mockResolvedValueOnce(preparing()).mockResolvedValueOnce(preparing()).mockResolvedValue(ok(['9']));
+    const { el, root } = await mount(<Probe />);
+    await settle();
+    expect(latest?.loading).toBe(true);
+    expect(latest?.analyzing).toBe(true);
+    expect(latest?.failed).toBe(false);
+    expect(getContentSuggestions).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      vi.advanceTimersByTime(PREPARING_POLL_MS);
+    });
+    await settle();
+    expect(getContentSuggestions).toHaveBeenCalledTimes(2);
+    expect(latest?.failed).toBe(false);
+    await act(async () => {
+      vi.advanceTimersByTime(PREPARING_POLL_MS);
+    });
+    await settle();
+    expect(getContentSuggestions).toHaveBeenCalledTimes(3);
+    expect(el.textContent).toBe('9');
+    expect(latest?.loading).toBe(false);
+    await act(async () => root.unmount());
+  });
+
+  it('chuẩn bị quá lâu (hết số lần hỏi lại) thì báo failed để người dùng bấm thử lại', async () => {
+    vi.useFakeTimers();
+    getContentSuggestions.mockResolvedValue(preparing());
+    const { root } = await mount(<Probe />);
+    await settle();
+    for (let poll = 0; poll < MAX_PREPARING_POLLS; poll += 1) {
+      await act(async () => {
+        vi.advanceTimersByTime(PREPARING_POLL_MS);
+      });
+      await settle();
+    }
+    expect(getContentSuggestions).toHaveBeenCalledTimes(MAX_PREPARING_POLLS + 1);
+    expect(latest?.failed).toBe(true);
+    expect(latest?.loading).toBe(false);
+    await act(async () => root.unmount());
+  });
+
+  it('gỡ component khi đang chờ hỏi lại thì không gọi thêm', async () => {
+    vi.useFakeTimers();
+    getContentSuggestions.mockResolvedValue(preparing());
+    const { root } = await mount(<Probe />);
+    await settle();
+    await act(async () => root.unmount());
+    vi.advanceTimersByTime(PREPARING_POLL_MS * 3);
+    expect(getContentSuggestions).toHaveBeenCalledTimes(1);
   });
 });

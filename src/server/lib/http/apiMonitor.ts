@@ -64,6 +64,7 @@ export function normalizeEndpoint(urlOrPath: string): string {
     path = urlOrPath.split('?')[0] ?? urlOrPath;
   }
   return path
+    .replace(/\/bot[^/]+/g, '/bot:token')
     .replace(/\/\d+(?=[/.]|$)/g, '/:id')
     .replace(/\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?=[/.]|$)/gi, '/:uuid');
 }

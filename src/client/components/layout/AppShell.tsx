@@ -2,6 +2,10 @@ import { useCallback, useState } from 'react';
 import { Outlet } from 'react-router';
 import { AppDrawer } from '@/client/components/layout/AppDrawer';
 import { PlanStatusBarHost } from '@/client/components/plan/PlanStatusBarHost';
+import { FloatingDock } from '@/client/components/layout/FloatingDock';
+import { TourOverlay } from '@/client/components/onboarding/TourOverlay';
+import { TourPicker } from '@/client/components/onboarding/TourPicker';
+import { TourProvider } from '@/client/components/onboarding/TourProvider';
 import { usePlanResource } from '@/client/hooks/usePlanResource';
 import { PlanContext } from '@/client/stores/planStore';
 import { TopBar } from '@/client/components/layout/TopBar';
@@ -27,8 +31,9 @@ export function AppShell() {
 
   return (
     <PlanContext.Provider value={planResource}>
+    <TourProvider>
     <div className="flex h-screen min-h-0 bg-background text-on-surface">
-      <AppDrawer appName={WIDGET_DEFAULTS.APP_NAME} shopName={shopName} collapsed={drawerCollapsed} plan={planResource.plan} />
+      <AppDrawer appName={WIDGET_DEFAULTS.APP_NAME} shopName={shopName} loginEmail={merchant.login_email ?? null} collapsed={drawerCollapsed} plan={planResource.plan} />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar
           shopName={shopName}
@@ -43,7 +48,11 @@ export function AppShell() {
           <Outlet />
         </main>
       </div>
+      <FloatingDock />
+      <TourOverlay />
+      <TourPicker />
     </div>
+    </TourProvider>
     </PlanContext.Provider>
   );
 }

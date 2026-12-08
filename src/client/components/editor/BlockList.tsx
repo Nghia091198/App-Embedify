@@ -1,3 +1,4 @@
+import { TourTarget } from '@/client/content/onboardingTour';
 import { Button, ButtonVariant } from '@/client/components/ui/Button';
 import { Icon } from '@/client/components/ui/Icon';
 import { cn } from '@/client/lib/cn';
@@ -52,6 +53,7 @@ export function BlockList({
       </div>
 
       <Button
+        data-tour={TourTarget.AddBlock}
         onClick={onAddBlock}
         disabled={atMax || readOnly}
         className="w-full"

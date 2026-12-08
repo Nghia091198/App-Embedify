@@ -10,6 +10,7 @@ const { listProducts, listProductCollections } = vi.hoisted(() => ({
 vi.mock('@/client/services/productsService', () => ({ listProducts, listProductCollections }));
 
 import { BlockProductsTab } from '@/client/components/editor/BlockProductsTab';
+import { ProductPickerDialog } from '@/client/components/editor/ProductPickerDialog';
 import type { ProductSnapshot } from '@/shared/types/widget';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -43,6 +44,7 @@ async function mount(props: { products?: ProductSnapshot[]; maxProducts?: number
   await act(async () =>
     root.render(
       <BlockProductsTab
+        ordinal={1}
         products={props.products ?? []}
         maxProducts={props.maxProducts ?? 12}
         suggestions={NO_SUGGESTIONS}
@@ -55,28 +57,33 @@ async function mount(props: { products?: ProductSnapshot[]; maxProducts?: number
   return { el, root, onAddItem, onRemove };
 }
 
+const doc = document.body;
+
 const byText = (el: ParentNode, selector: string, text: string) =>
   [...el.querySelectorAll(selector)].find((node) => node.textContent?.includes(text)) as HTMLElement | undefined;
 
 async function openPicker(el: HTMLElement) {
-  await act(async () => byText(el, 'button', 'Tìm sản phẩm khác')?.click() ?? byText(el, 'button', 'Thêm sản phẩm')?.click());
+  await act(async () => byText(el, 'button', 'Tìm sản phẩm khác')?.click() ?? byText(el, 'button', 'Xem thêm sản phẩm')?.click());
   await flush();
 }
 
-describe('Thêm sản phẩm ngay trong cột phải', () => {
-  it('mở khu thêm sản phẩm tại chỗ, không có hộp thoại, và tải danh sách', async () => {
+describe('Popup thêm sản phẩm', () => {
+  it('bấm Xem thêm sản phẩm mở popup lớn, tải danh sách', async () => {
     listProducts.mockReset();
     listProductCollections.mockReset();
     listProducts.mockResolvedValue({ ok: true, data: { items: ITEMS, has_more: false } });
     listProductCollections.mockResolvedValue({ ok: true, data: { items: [] } });
     const { el, root } = await mount();
-    expect(el.querySelector('[role="dialog"]')).toBeNull();
+    expect(doc.querySelector('[role="dialog"]')).toBeNull();
     await openPicker(el);
-    expect(el.querySelector('section[aria-label="Thêm sản phẩm vào block"]')).not.toBeNull();
-    expect(el.querySelector('[role="dialog"]')).toBeNull();
-    expect(el.textContent).toContain('Quần legging');
-    expect(el.textContent).toContain('Còn hàng');
-    expect(el.textContent).toContain('Hết hàng');
+    const dialog = doc.querySelector('[role="dialog"][aria-label="Thêm sản phẩm vào block"]');
+    expect(dialog).not.toBeNull();
+    expect(dialog?.getAttribute('aria-modal')).toBe('true');
+    expect(dialog?.textContent).toContain('Thêm sản phẩm vào Block 1');
+    expect(el.contains(dialog)).toBe(false);
+    expect(doc.textContent).toContain('Quần legging');
+    expect(doc.textContent).toContain('Còn hàng');
+    expect(doc.textContent).toContain('Hết hàng');
     await act(async () => root.unmount());
   });
 
@@ -86,12 +93,12 @@ describe('Thêm sản phẩm ngay trong cột phải', () => {
     listProducts.mockResolvedValue({ ok: true, data: { items: ITEMS, has_more: false } });
     const { el, root, onAddItem, onRemove } = await mount();
     await openPicker(el);
-    await act(async () => (el.querySelector('[aria-label="Thêm Quần legging vào block"]') as HTMLButtonElement).click());
+    await act(async () => (doc.querySelector('[aria-label="Thêm Quần legging vào block"]') as HTMLButtonElement).click());
     expect(onAddItem).toHaveBeenCalledWith(expect.objectContaining({ id: '1' }));
-    expect(el.textContent).toContain('Đã thêm');
-    await act(async () => byText(el, 'button', 'Hoàn tác')?.click());
+    expect(doc.textContent).toContain('Đã thêm');
+    await act(async () => byText(doc, 'button', 'Hoàn tác')?.click());
     expect(onRemove).toHaveBeenCalledWith('1');
-    expect(byText(el, 'button', 'Hoàn tác')).toBeUndefined();
+    expect(byText(doc, 'button', 'Hoàn tác')).toBeUndefined();
     await act(async () => root.unmount());
   });
 
@@ -101,8 +108,8 @@ describe('Thêm sản phẩm ngay trong cột phải', () => {
     listProducts.mockResolvedValue({ ok: true, data: { items: ITEMS, has_more: false } });
     const { el, root } = await mount({ products: [product('1', 'Quần legging')] });
     await openPicker(el);
-    expect(el.querySelector('[aria-label="Thêm Quần legging vào block"]')).toBeNull();
-    expect(el.querySelector('[aria-label="Thêm Dây kháng lực vào block"]')).not.toBeNull();
+    expect(doc.querySelector('[aria-label="Thêm Quần legging vào block"]')).toBeNull();
+    expect(doc.querySelector('[aria-label="Thêm Dây kháng lực vào block"]')).not.toBeNull();
     await act(async () => root.unmount());
   });
 
@@ -111,12 +118,12 @@ describe('Thêm sản phẩm ngay trong cột phải', () => {
     listProductCollections.mockResolvedValue({ ok: true, data: { items: [] } });
     listProducts.mockResolvedValue({ ok: true, data: { items: ITEMS, has_more: false } });
     const { el, root } = await mount({ products: [product('9', 'Khác')], maxProducts: 1 });
-    expect(byText(el, 'button', 'Thêm sản phẩm')?.hasAttribute('disabled')).toBe(true);
+    expect(byText(el, 'button', 'Xem thêm sản phẩm')?.hasAttribute('disabled')).toBe(true);
     await act(async () => root.unmount());
 
     const second = await mount({ products: [product('9', 'Khác')], maxProducts: 2 });
     await openPicker(second.el);
-    await act(async () => (second.el.querySelector('[aria-label="Thêm Quần legging vào block"]') as HTMLButtonElement).click());
+    await act(async () => (doc.querySelector('[aria-label="Thêm Quần legging vào block"]') as HTMLButtonElement).click());
     expect(second.onAddItem).toHaveBeenCalledTimes(1);
     await act(async () => second.root.unmount());
   });
@@ -128,10 +135,10 @@ describe('Thêm sản phẩm ngay trong cột phải', () => {
     const { el, root } = await mount();
     await openPicker(el);
     expect(listProducts.mock.calls.at(-1)?.[0].stock).toBe('all');
-    await act(async () => byText(el, '[aria-label="Lọc theo tồn kho"] button', 'Còn hàng')?.click());
+    await act(async () => byText(doc, '[aria-label="Lọc theo tồn kho"] button', 'Còn hàng')?.click());
     await flush();
     expect(listProducts.mock.calls.at(-1)?.[0]).toMatchObject({ stock: 'in', page: 1 });
-    await act(async () => byText(el, '[aria-label="Lọc theo tồn kho"] button', 'Hết hàng')?.click());
+    await act(async () => byText(doc, '[aria-label="Lọc theo tồn kho"] button', 'Hết hàng')?.click());
     await flush();
     expect(listProducts.mock.calls.at(-1)?.[0]).toMatchObject({ stock: 'out', page: 1 });
     await act(async () => root.unmount());
@@ -143,7 +150,7 @@ describe('Thêm sản phẩm ngay trong cột phải', () => {
     listProducts.mockResolvedValue({ ok: true, data: { items: ITEMS, has_more: false } });
     const { el, root } = await mount();
     await openPicker(el);
-    const input = el.querySelector('input[aria-label="Tìm sản phẩm"]') as HTMLInputElement;
+    const input = doc.querySelector('input[aria-label="Tìm sản phẩm"]') as HTMLInputElement;
     const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
     await act(async () => {
       setValue?.call(input, 'legging');
@@ -151,7 +158,7 @@ describe('Thêm sản phẩm ngay trong cột phải', () => {
     });
     await flush();
     expect(listProducts.mock.calls.at(-1)?.[0]).toMatchObject({ q: 'legging', page: 1 });
-    await act(async () => (el.querySelector('[aria-label="Xoá từ khoá"]') as HTMLButtonElement).click());
+    await act(async () => (doc.querySelector('[aria-label="Xoá từ khoá"]') as HTMLButtonElement).click());
     await flush();
     expect(listProducts.mock.calls.at(-1)?.[0].q).toBe('');
     await act(async () => root.unmount());
@@ -163,37 +170,66 @@ describe('Thêm sản phẩm ngay trong cột phải', () => {
     listProducts.mockResolvedValue({ ok: false, data: null });
     const { el, root } = await mount();
     await openPicker(el);
-    expect(el.textContent).toContain('Không tải được danh sách sản phẩm');
+    expect(doc.textContent).toContain('Không tải được danh sách sản phẩm');
     listProducts.mockResolvedValue({ ok: true, data: { items: [], has_more: false } });
-    await act(async () => byText(el, 'button', 'Thử lại')?.click());
+    await act(async () => byText(doc, 'button', 'Thử lại')?.click());
     await flush();
-    expect(el.textContent).toContain('Không có sản phẩm phù hợp');
+    expect(doc.textContent).toContain('Không có sản phẩm phù hợp');
     await act(async () => root.unmount());
   });
 
-  it('thu gọn khu thêm sản phẩm trả lại nút Thêm sản phẩm', async () => {
+  it('đóng popup bằng nút X, nút Xong, phím Esc hoặc bấm ra ngoài', async () => {
     listProducts.mockReset();
     listProductCollections.mockResolvedValue({ ok: true, data: { items: [] } });
     listProducts.mockResolvedValue({ ok: true, data: { items: ITEMS, has_more: false } });
     const { el, root } = await mount({ products: [product('9', 'Khác')] });
+    const dialog = () => doc.querySelector('[role="dialog"][aria-label="Thêm sản phẩm vào block"]');
     await openPicker(el);
-    await act(async () => (el.querySelector('[aria-label="Thu gọn khu thêm sản phẩm"]') as HTMLButtonElement).click());
-    expect(el.querySelector('section[aria-label="Thêm sản phẩm vào block"]')).toBeNull();
-    expect(byText(el, 'button', 'Thêm sản phẩm')).toBeDefined();
+    await act(async () => (doc.querySelector('[role="dialog"] button[aria-label="Đóng"]') as HTMLButtonElement).click());
+    expect(dialog()).toBeNull();
+    await openPicker(el);
+    await act(async () => byText(doc, '[role="dialog"] button', 'Xong')?.click());
+    expect(dialog()).toBeNull();
+    await openPicker(el);
+    await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+    expect(dialog()).toBeNull();
+    await openPicker(el);
+    await act(async () => (doc.querySelector('[data-picker-backdrop]') as HTMLElement).click());
+    expect(dialog()).toBeNull();
+    expect(byText(el, 'button', 'Xem thêm sản phẩm')).toBeDefined();
     await act(async () => root.unmount());
   });
 
-  it('ô Nhóm nằm trên thanh tìm kiếm và chiếm hết chiều ngang', async () => {
+  it('ô Nhóm đứng trước thanh tìm kiếm và chiếm hết ô của nó', async () => {
     listProducts.mockReset();
     listProductCollections.mockResolvedValue({ ok: true, data: { items: [{ id: '5', title: 'Quần áo', handle: 'qa' }] } });
     listProducts.mockResolvedValue({ ok: true, data: { items: ITEMS, has_more: false } });
     const { el, root } = await mount();
     await openPicker(el);
-    const section = el.querySelector('section[aria-label="Thêm sản phẩm vào block"]') as HTMLElement;
+    const section = doc.querySelector('[role="dialog"][aria-label="Thêm sản phẩm vào block"]') as HTMLElement;
     const groupTrigger = section.querySelector('button[aria-haspopup="listbox"]') as HTMLButtonElement;
     const search = section.querySelector('input[aria-label="Tìm sản phẩm"]') as HTMLInputElement;
     expect(groupTrigger.className).toContain('w-full');
     expect(groupTrigger.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await act(async () => root.unmount());
+  });
+
+  it('mở từ một nhóm: popup chọn sẵn đúng nhóm và tải sản phẩm của nhóm đó', async () => {
+    listProducts.mockReset();
+    listProductCollections.mockResolvedValue({ ok: true, data: { items: [{ id: '5', title: 'Quần áo', handle: 'qa' }] } });
+    listProducts.mockResolvedValue({ ok: true, data: { items: ITEMS, has_more: false } });
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    const root = createRoot(el);
+    await act(async () =>
+      root.render(
+        <ProductPickerDialog ordinal={3} addedIds={new Set()} full={false} maxProducts={12} initialCollectionId="5" onAdd={vi.fn()} onClose={vi.fn()} />,
+      ),
+    );
+    await flush();
+    expect(listProducts.mock.calls[0]?.[0]).toMatchObject({ collectionId: '5', page: 1 });
+    expect(doc.querySelector('[role="dialog"] button[aria-haspopup="listbox"]')?.textContent).toContain('Quần áo');
+    expect(doc.textContent).toContain('Thêm sản phẩm vào Block 3');
     await act(async () => root.unmount());
   });
 });

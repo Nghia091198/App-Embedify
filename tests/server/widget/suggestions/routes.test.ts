@@ -22,6 +22,10 @@ vi.mock('@/server/haravan/services/products.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/server/haravan/services/products')>()),
   fetchProductIndexPage,
 }));
+vi.mock('@/server/widget/suggestions/constants.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/server/widget/suggestions/constants')>()),
+  PRODUCT_INDEX_WAIT_MS: 30,
+}));
 vi.mock('@/server/widget/publicApi/handlers.js', () => ({ loadPublicBlocks: vi.fn() }));
 vi.mock('@/server/api/storefrontProxy.js', () => ({ addToStorefrontCart: vi.fn() }));
 vi.mock('@/server/lib/logger.js', () => ({
@@ -198,5 +202,36 @@ describe('GET /api/admin/contents/:type/:id/suggestions', () => {
     const retry = await get(URL_PAGE);
     expect(retry.status).toBe(200);
     expect(fetchProductIndexPage.mock.calls.filter((call) => call[1] === 1)).toHaveLength(2);
+  });
+
+  it('catalog lớn dựng lâu: trả ngay preparing, không lỗi; dựng xong thì lần hỏi sau có gợi ý', async () => {
+    let releaseFirstPage: () => void = () => undefined;
+    fetchProductIndexPage.mockImplementation(
+      (_token: string, page: number) =>
+        new Promise((resolve) => {
+          if (page === 1) releaseFirstPage = () => resolve(CATALOG);
+          else resolve([]);
+        }),
+    );
+    const first = await get(URL_PAGE);
+    expect(first.status).toBe(200);
+    expect(await first.json()).toEqual({ items: [], basis: 'recent', preparing: true });
+    releaseFirstPage();
+    await vi.waitFor(() => expect(productIndexCache.has(ORG_ID)).toBe(true));
+    const next = await (await get(URL_PAGE)).json();
+    expect(next.preparing).toBe(false);
+    expect(idsOf(next)).toEqual(['1']);
+  });
+
+  it('dựng chỉ mục chạy ở chế độ nền để nhường Haravan cho việc người dùng đang chờ', async () => {
+    const { currentCallPriority } = await import('@/server/haravan/api/callPriority');
+    const priorities: string[] = [];
+    fetchProductIndexPage.mockImplementation(async (_token: string, page: number) => {
+      priorities.push(currentCallPriority());
+      return page === 1 ? CATALOG : [];
+    });
+    await get(URL_PAGE);
+    expect(priorities.length).toBeGreaterThan(0);
+    expect(new Set(priorities)).toEqual(new Set(['background']));
   });
 });

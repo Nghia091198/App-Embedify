@@ -33,6 +33,21 @@ function item(id: string, createdAt: string, overrides: Partial<HistoryItem> = {
 }
 
 describe('buildHistoryTree', () => {
+  it('mỗi nội dung có danh sách người thao tác không trùng, giữ thứ tự gặp đầu tiên', () => {
+    const tree = buildHistoryTree(
+      [
+        item('3', '2026-11-18T03:30:00.000Z'),
+        item('2', '2026-11-18T03:00:00.000Z', { actor: { key: 'sub:s2', name: 'Bình', email: 'binh@x.co' } }),
+        item('1', '2026-11-18T02:00:00.000Z'),
+      ],
+      { now: NOW, timeZone: VN },
+    );
+    expect(tree[0]?.contents[0]?.actors).toEqual([
+      { label: 'An', email: 'an@x.co' },
+      { label: 'Bình', email: 'binh@x.co' },
+    ]);
+  });
+
   it('không có item thì rỗng', () => {
     expect(buildHistoryTree([], { now: NOW, timeZone: VN })).toEqual([]);
   });

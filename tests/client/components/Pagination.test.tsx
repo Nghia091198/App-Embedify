@@ -82,6 +82,19 @@ describe('Pagination', () => {
     expect(host.textContent).toContain('…');
   });
 
+  it('21.400 dòng, 20 / trang: trang cuối là 1070 và bấm được', async () => {
+    const props = await render({ pageSize: 20, itemCount: 20, total: 21_400, maxPage: 9999 });
+    expect(pageButtons()).toEqual(['1', '2', '1070']);
+    await act(async () => button('Trang 1070').click());
+    expect(props.onChange).toHaveBeenCalledWith(1070);
+  });
+
+  it('không cho đi quá trang tối đa mà đường dẫn chấp nhận', async () => {
+    await render({ page: 9999, pageSize: 20, itemCount: 20, total: 500_000, hasMore: true, maxPage: 9999 });
+    expect(pageButtons().at(-1)).toBe('9999');
+    expect(button('Trang sau').disabled).toBe(true);
+  });
+
   it('chưa biết tổng: không có "/ tổng", hiện tới trang kế nếu còn', async () => {
     await render({ page: 2, total: null, hasMore: true });
     expect(summary()).toBe('Hiện 11–20');

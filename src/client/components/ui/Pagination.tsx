@@ -26,19 +26,31 @@ interface PaginationProps {
   hasMore: boolean;
   onChange: (page: number) => void;
   pageSizeControl?: PageSizeControl;
+  maxPage?: number;
 }
 
-function visiblePages(page: number, pageSize: number, total: number | null, hasMore: boolean) {
-  const lastPage = total === null ? (hasMore ? page + 1 : page) : Math.max(totalPagesOf(total, pageSize), page);
-  return pageNumbers(page, lastPage);
+function lastPageOf(page: number, pageSize: number, total: number | null, hasMore: boolean, maxPage: number): number {
+  const known = total === null ? (hasMore ? page + 1 : page) : Math.max(totalPagesOf(total, pageSize), page);
+  return Math.min(known, Math.max(maxPage, page));
 }
 
 function pageSizeOptions(options: readonly number[]): SelectOption[] {
   return options.map((size) => ({ value: String(size), label: `${size} / trang` }));
 }
 
-export function Pagination({ page, pageSize, itemCount, total, hasMore, onChange, pageSizeControl }: PaginationProps) {
+export function Pagination({
+  page,
+  pageSize,
+  itemCount,
+  total,
+  hasMore,
+  onChange,
+  pageSizeControl,
+  maxPage = Number.POSITIVE_INFINITY,
+}: PaginationProps) {
   const range = pageRange({ page, pageSize, itemCount });
+  const lastPage = lastPageOf(page, pageSize, total, hasMore, maxPage);
+  const canGoNext = hasMore && page < lastPage;
   return (
     <nav aria-label="Phân trang" className="flex flex-wrap items-center justify-between gap-3 border-t border-outline-variant px-5 py-3">
       <p aria-live="polite" className="text-sm text-on-surface-variant">
@@ -65,7 +77,7 @@ export function Pagination({ page, pageSize, itemCount, total, hasMore, onChange
         <button type="button" aria-label="Trang trước" disabled={page <= 1} onClick={() => onChange(page - 1)} className={ARROW_BUTTON_CLASS}>
           <Icon name="chevron_left" className="text-[22px]" />
         </button>
-        {visiblePages(page, pageSize, total, hasMore).map((entry, index) =>
+        {pageNumbers(page, lastPage).map((entry, index) =>
           entry === 'gap' ? (
             <span key={`gap-${index}`} aria-hidden className="inline-flex size-10 items-center justify-center text-sm text-on-surface-variant">
               …
@@ -83,7 +95,7 @@ export function Pagination({ page, pageSize, itemCount, total, hasMore, onChange
             </button>
           ),
         )}
-        <button type="button" aria-label="Trang sau" disabled={!hasMore} onClick={() => onChange(page + 1)} className={ARROW_BUTTON_CLASS}>
+        <button type="button" aria-label="Trang sau" disabled={!canGoNext} onClick={() => onChange(page + 1)} className={ARROW_BUTTON_CLASS}>
           <Icon name="chevron_right" className="text-[22px]" />
         </button>
         {pageSizeControl ? (

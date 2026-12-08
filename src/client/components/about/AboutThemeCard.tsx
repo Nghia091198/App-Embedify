@@ -1,3 +1,4 @@
+import { TourTarget } from '@/client/content/onboardingTour';
 import { ThemePreview } from '@/client/components/about/ThemePreview';
 import { ThemePrice } from '@/client/components/about/ThemePrice';
 import { Icon } from '@/client/components/ui/Icon';
@@ -32,6 +33,7 @@ export function AboutThemeCard({ theme, themeState }: AboutThemeCardProps) {
   const usage = themeUsage(theme, themeState);
   return (
     <article
+      data-tour={TourTarget.FoxThemeCard}
       aria-label={theme.name}
       className="grid grid-cols-1 overflow-hidden rounded-2xl border-2 border-sidebar bg-surface md:grid-cols-2"
     >

@@ -2,7 +2,7 @@ import { ApiErrorCode } from '../../../shared/constants/apiErrors.js';
 import { ApiRoute } from '../../../shared/constants/apiRoutes.js';
 import { isMissingBlogId, requiresBlogId } from '../../../shared/constants/contentType.js';
 import { computeBlockSaveEvents } from '../../../shared/lib/blockHistoryDiff.js';
-import { emailFromShopInfo, isHaravanServiceEmail } from '../../../shared/lib/shopInfo.js';
+import { operatorEmailOf } from '../../../shared/lib/shopInfo.js';
 import type { SaveBlocksBody } from '../../../shared/schemas/blocks.js';
 import type { SaveBlocksResponse } from '../../../shared/types/adminApi.js';
 import type { ContentRef, WidgetBlockRow, WidgetConfigParsed } from '../../../shared/types/widget.js';
@@ -38,10 +38,6 @@ export type SaveContentBlocksResult =
         | PlanGuardCode;
     };
 
-function resolveActorEmail(session: ShopContext['session']): string | null {
-  const email = session.user_email?.trim() || emailFromShopInfo(session.shop_info);
-  return email && !isHaravanServiceEmail(email) ? email : null;
-}
 /** Ghi lịch sử (thêm/xoá/sửa block). Lỗi KHÔNG chặn việc lưu — trả về để client biết. */
 async function recordBlockHistory(input: {
   shop: ShopContext;
@@ -60,7 +56,7 @@ async function recordBlockHistory(input: {
       content_title: contentTitle,
       actor_sub: shop.session.user_sub,
       actor_name: shop.session.user_name,
-      actor_email: resolveActorEmail(shop.session),
+      actor_email: operatorEmailOf(shop.session.user_email, shop.session.shop_info),
       events,
     });
     if (events.length > 0) {

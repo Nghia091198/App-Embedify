@@ -1,4 +1,8 @@
-export const PRODUCT_INDEX_TTL_MS = 10 * 60 * 1000;
+/** Webhook sản phẩm cập nhật chỉ mục liên tục, nên chỉ mục cũ vẫn dùng được lâu; dựng lại toàn bộ chạy ở chế độ nền. */
+export const PRODUCT_INDEX_TTL_MS = 24 * 60 * 60 * 1000;
+export const PRODUCT_INDEX_REFRESH_AFTER_MS = 60 * 60 * 1000;
+/** Chỉ mục chưa có thì chờ dựng tối đa chừng này rồi trả "đang chuẩn bị", để trình duyệt không bị quá giờ. */
+export const PRODUCT_INDEX_WAIT_MS = 8_000;
 export const PRODUCT_INDEX_MAX_TOTAL_PRODUCTS = 25_000;
 export const PRODUCT_INDEX_PAGE_LIMIT = 250;
 export const PRODUCT_INDEX_MAX_PAGES = 200;

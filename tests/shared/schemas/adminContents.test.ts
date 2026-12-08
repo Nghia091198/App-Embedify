@@ -45,10 +45,12 @@ describe('adminContentsQuerySchema', () => {
   it('page hợp lệ giữ nguyên, dạng chuỗi được đổi sang số', () => {
     expect(adminContentsQuerySchema.parse({ page: '3' }).page).toBe(3);
     expect(adminContentsQuerySchema.parse({ page: '1000' }).page).toBe(1000);
+    expect(adminContentsQuerySchema.parse({ page: '1070' }).page).toBe(1070);
+    expect(adminContentsQuerySchema.parse({ page: '9999' }).page).toBe(9999);
   });
 
   it('page sai thì về 1', () => {
-    for (const page of ['0', '-2', '1001', 'abc', '2.5', '', ['1', '2']]) {
+    for (const page of ['0', '-2', '10000', 'abc', '2.5', '', ['1', '2']]) {
       expect(adminContentsQuerySchema.parse({ page }).page).toBe(1);
     }
   });

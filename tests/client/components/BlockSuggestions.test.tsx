@@ -25,6 +25,7 @@ async function mount(suggestions: ProductSuggestions) {
   await act(async () =>
     root.render(
       <BlockProductsTab
+        ordinal={1}
         products={[]}
         maxProducts={12}
         suggestions={suggestions}

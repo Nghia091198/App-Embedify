@@ -268,3 +268,84 @@ describe('thống kê catalog trong chỉ mục', () => {
     expect(getCatalogStats(index).productCount).toBe(2);
   });
 });
+
+describe('ProductIndexCache.lookup: không bắt người dùng chờ dựng chỉ mục', () => {
+  const REFRESH_AFTER = 60 * 60 * 1000;
+  const EXPIRE_AFTER = 24 * 60 * 60 * 1000;
+  const swrCache = () => new ProductIndexCache({ ttlMs: EXPIRE_AFTER, refreshAfterMs: REFRESH_AFTER, maxTotalProducts: 50_000, now: () => clock });
+
+  beforeEach(() => {
+    clock = 1_000;
+  });
+
+  it('dựng xong trong thời gian chờ thì trả chỉ mục luôn', async () => {
+    const c = swrCache();
+    const index = await c.lookup('org1', builder(), 50);
+    expect(index?.products.has('1')).toBe(true);
+  });
+
+  it('dựng lâu hơn thời gian chờ: trả null (đang chuẩn bị), dựng tiếp ở nền, lần sau có chỉ mục', async () => {
+    const c = swrCache();
+    let finish: () => void = () => undefined;
+    const build = vi.fn(() => new Promise<ReturnType<typeof makeIndex>>((resolve) => (finish = () => resolve(makeIndex([makeProduct('1', 'A')], clock)))));
+    expect(await c.lookup('org1', build, 10)).toBeNull();
+    expect(c.isBuilding('org1')).toBe(true);
+    expect(await c.lookup('org1', build, 10)).toBeNull();
+    expect(build).toHaveBeenCalledTimes(1);
+    finish();
+    await vi.waitFor(() => expect(c.isBuilding('org1')).toBe(false));
+    expect((await c.lookup('org1', build, 10))?.products.has('1')).toBe(true);
+    expect(build).toHaveBeenCalledTimes(1);
+  });
+
+  it('chỉ mục quá hạn làm mới: trả ngay bản cũ, dựng lại một lần ở nền', async () => {
+    const c = swrCache();
+    const build = builder([makeProduct('1', 'Cũ')]);
+    await c.lookup('org1', build, 50);
+    clock += REFRESH_AFTER;
+    let finish: () => void = () => undefined;
+    const rebuild = vi.fn(() => new Promise<ReturnType<typeof makeIndex>>((resolve) => (finish = () => resolve(makeIndex([makeProduct('2', 'Mới')], clock)))));
+    const stale = await c.lookup('org1', rebuild, 50);
+    expect(stale?.products.has('1')).toBe(true);
+    await c.lookup('org1', rebuild, 50);
+    expect(rebuild).toHaveBeenCalledTimes(1);
+    finish();
+    await vi.waitFor(() => expect(c.isBuilding('org1')).toBe(false));
+    expect((await c.lookup('org1', rebuild, 50))?.products.has('2')).toBe(true);
+  });
+
+  it('chưa tới hạn làm mới thì không dựng lại', async () => {
+    const c = swrCache();
+    const build = builder();
+    await c.lookup('org1', build, 50);
+    clock += REFRESH_AFTER - 1;
+    await c.lookup('org1', build, 50);
+    expect(build).toHaveBeenCalledTimes(1);
+  });
+
+  it('hết hạn hẳn thì không dùng bản cũ nữa', async () => {
+    const c = swrCache();
+    await c.lookup('org1', builder(), 50);
+    clock += EXPIRE_AFTER;
+    const never = vi.fn(() => new Promise<ReturnType<typeof makeIndex>>(() => undefined));
+    expect(await c.lookup('org1', never, 10)).toBeNull();
+  });
+
+  it('dựng lỗi trong thời gian chờ thì ném lỗi ngay', async () => {
+    const c = swrCache();
+    await expect(c.lookup('org1', vi.fn(async () => Promise.reject(new Error('boom'))), 50)).rejects.toThrow('boom');
+    expect(c.has('org1')).toBe(false);
+  });
+
+  it('dựng lỗi sau thời gian chờ: lần hỏi kế tiếp nhận lỗi một lần, lần sau nữa dựng lại', async () => {
+    const c = swrCache();
+    let fail: () => void = () => undefined;
+    const build = vi.fn(() => new Promise<ReturnType<typeof makeIndex>>((_resolve, reject) => (fail = () => reject(new Error('haravan down')))));
+    expect(await c.lookup('org1', build, 10)).toBeNull();
+    fail();
+    await vi.waitFor(() => expect(c.isBuilding('org1')).toBe(false));
+    await expect(c.lookup('org1', build, 10)).rejects.toThrow('haravan down');
+    const ok = builder();
+    expect((await c.lookup('org1', ok, 50))?.products.has('1')).toBe(true);
+  });
+});

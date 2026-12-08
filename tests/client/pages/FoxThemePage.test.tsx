@@ -97,7 +97,7 @@ describe('FoxThemePage', () => {
     const section = host.querySelector('section[aria-label="FOX Theme"]');
     const children = [...(section?.children ?? [])];
     expect(children[0]?.querySelector('h1')).not.toBeNull();
-    expect(children[1]?.getAttribute('aria-label')).toBe('Chính sách đồng bộ giao diện');
+    expect(children[1]?.querySelector('section')?.getAttribute('aria-label')).toBe('Chính sách đồng bộ giao diện');
     expect(children.slice(2).every((child) => child.tagName === 'ARTICLE')).toBe(true);
   });
 

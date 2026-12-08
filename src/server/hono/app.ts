@@ -1,6 +1,7 @@
 import type { Hono } from 'hono';
 import { ApiRoute } from '../../shared/constants/apiRoutes.js';
 import { registerApiDocsRoutes } from '../docs/routes.js';
+import { registerSupportRoutes } from '../support/routes.js';
 import { registerAdminBlockRoutes } from '../widget/blocks/routes.js';
 import { registerAdminContentRoutes } from '../widget/contents/routes.js';
 import { registerAdminDashboardRoutes } from '../widget/dashboard/routes.js';
@@ -25,6 +26,7 @@ export function buildHonoApp(): Hono<AppEnv> {
   registerAdminTrackingReportRoutes(app);
   registerAdminPlanRoutes(app);
   registerAdminSuggestionRoutes(app);
+  registerSupportRoutes(app);
   registerApiDocsRoutes(app);
   return app;
 }
@@ -46,4 +48,6 @@ export const HONO_ROUTES: readonly string[] = [
   ApiRoute.ApiDocs,
   ApiRoute.ApiDocsSpec,
   ApiRoute.AdminPlan,
+  ApiRoute.AdminSupportMessages,
+  ApiRoute.TelegramWebhook,
 ];

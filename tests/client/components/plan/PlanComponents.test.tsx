@@ -153,6 +153,15 @@ describe('AppDrawer với gói dịch vụ', () => {
     <AppDrawer appName="Embedify" shopName="Shop" collapsed={collapsed} plan={value} />
   );
 
+  it('dưới tên shop hiện email đang đăng nhập; không có email thì chỉ hiện tên shop', async () => {
+    await render(<AppDrawer appName="Embedify" shopName="TYT Kid" loginEmail="an@shop.vn" collapsed={false} plan={null} />);
+    const shop = host.querySelector('[role="group"][aria-label="Shop TYT Kid"]');
+    expect(shop?.textContent).toContain('TYT Kid');
+    expect(shop?.querySelector('[data-login-email]')?.textContent).toBe('an@shop.vn');
+    await render(drawer(null));
+    expect(host.querySelector('[data-login-email]')).toBeNull();
+  });
+
   it('không có nhóm Tài khoản khi billing tắt', async () => {
     await render(drawer(plan({ enforced: false })));
     expect(host.textContent).not.toContain('Gói dịch vụ');

@@ -1,3 +1,4 @@
+import { HistoryActorName } from '@/client/components/history/HistoryActorName';
 import { HistoryChangeRow } from '@/client/components/history/HistoryChangeRow';
 import { Icon } from '@/client/components/ui/Icon';
 import { IconBadge } from '@/client/components/ui/IconBadge';
@@ -59,6 +60,12 @@ function HistoryContent({ group, open, onToggle, onOpenContent }: ContentGroupPr
               <Icon name="open_in_new" className="text-[20px]" />
             </button>
           ) : null}
+        </div>
+        <div data-history-actors className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3.5 pb-2.5 pl-[58px] text-xs text-on-surface-variant">
+          <span>Thao tác bởi</span>
+          {group.actors.map((actor) => (
+            <HistoryActorName key={`${actor.email ?? ''}|${actor.label}`} actor={actor} />
+          ))}
         </div>
         {open ? (
           <ul id={bodyId} className="wg-fade-in relative border-t border-outline-variant py-1 pl-[58px] pr-4">

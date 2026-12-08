@@ -10,7 +10,9 @@ const SIGNATURE = 'public.purge_expired_widget_data(timestamptz, integer)';
 describe('migration widget_data_retention', () => {
   it('chạy sau các migration trước', () => {
     const files = readdirSync(DIR).filter((name) => name.endsWith('.sql')).sort();
-    expect(files.at(-1)).toBe(FILE);
+    const position = files.indexOf(FILE);
+    expect(position).toBeGreaterThan(files.indexOf('20261205120000_widget_events_method_cart_event.sql'));
+    expect(files.indexOf('20261205000000_widget_events_summary.sql')).toBeLessThan(position);
   });
 
   it('chỉ xoá hai bảng widget_events và widget_block_history, theo mốc thời gian truyền vào', () => {

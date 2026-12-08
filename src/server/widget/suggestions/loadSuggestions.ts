@@ -1,15 +1,16 @@
 import { ApiErrorCode } from '../../../shared/constants/apiErrors.js';
+import { SUGGESTION_RETURN_LIMIT, SuggestionBasis } from '../../../shared/constants/suggestions.js';
 import { ContentType, isMissingBlogId } from '../../../shared/constants/contentType.js';
-import { SUGGESTION_RETURN_LIMIT } from '../../../shared/constants/suggestions.js';
 import type { AdminContentSuggestionsResponse } from '../../../shared/types/adminApi.js';
 import type { ContentRef } from '../../../shared/types/widget.js';
 import { listBlocksForContent } from '../../db/widgetBlocks.js';
+import { runAsBackground } from '../../haravan/api/callPriority.js';
 import type { ShopContext } from '../../hono/middleware/session.js';
 import { fetchContentDetail } from '../contents/fetchContentDetail.js';
 import { buildProductIndex } from './buildProductIndex.js';
-import { RESPONSE_SCORE_FACTOR } from './constants.js';
+import { PRODUCT_INDEX_WAIT_MS, RESPONSE_SCORE_FACTOR } from './constants.js';
 import { extractKeywords } from './keywords.js';
-import type { IndexedProduct } from './productIndex.js';
+import type { IndexedProduct, ProductIndex } from './productIndex.js';
 import { productIndexCache } from './productIndexCache.js';
 import { suggestFromIndex } from './scoreSuggestions.js';
 
@@ -29,15 +30,30 @@ function toListItem(product: IndexedProduct) {
   };
 }
 
+const PREPARING_BODY: AdminContentSuggestionsResponse = { items: [], basis: SuggestionBasis.Recent, preparing: true };
+
+function lookupProductIndex(shop: ShopContext, waitMs: number): Promise<ProductIndex | null> {
+  return productIndexCache.lookup(
+    shop.orgId,
+    () => runAsBackground(() => buildProductIndex({ orgId: shop.orgId, accessToken: shop.token })),
+    waitMs,
+  );
+}
+
+export function warmProductIndex(shop: ShopContext): void {
+  lookupProductIndex(shop, 0).catch(() => undefined);
+}
+
 export async function loadSuggestions({ shop, content }: { shop: ShopContext; content: ContentRef }): Promise<LoadSuggestionsResult> {
   if (isMissingBlogId(content)) return { kind: 'rejected', code: ApiErrorCode.BlogIdRequired };
 
   const [detail, blocks, index] = await Promise.all([
     fetchContentDetail(shop.token, content),
     listBlocksForContent(shop.orgId, content.type, content.id),
-    productIndexCache.get(shop.orgId, () => buildProductIndex({ orgId: shop.orgId, accessToken: shop.token })),
+    lookupProductIndex(shop, PRODUCT_INDEX_WAIT_MS),
   ]);
   if (!detail) return { kind: 'rejected', code: ApiErrorCode.NotFound };
+  if (!index) return { kind: 'ok', body: PREPARING_BODY };
 
   const excludeIds = new Set<string>(blocks.flatMap((block) => block.product_ids.map(String)));
   if (content.type === ContentType.Product) excludeIds.add(content.id);
@@ -52,6 +68,7 @@ export async function loadSuggestions({ shop, content }: { shop: ShopContext; co
   return {
     kind: 'ok',
     body: {
+      preparing: false,
       basis: result.basis,
       items: result.items.map(({ product, score, matched }) => ({
         product: toListItem(product),

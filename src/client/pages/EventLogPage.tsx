@@ -1,3 +1,4 @@
+import { TourTarget } from '@/client/content/onboardingTour';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { contentListPath, DEFAULT_CONTENT_TYPE } from '@/client/app/routes';
@@ -79,19 +80,21 @@ export function EventLogPage() {
           <p className="mt-1 text-sm text-on-surface-variant">Mọi lượt bấm và thêm giỏ từ block, giờ theo múi giờ shop.</p>
         </div>
         {data && data.total > 0 ? (
-          <a href={trackingEventLogCsvUrl(params)} download className={CSV_LINK_CLASS}>
+          <a data-tour={TourTarget.EventsExport} href={trackingEventLogCsvUrl(params)} download className={CSV_LINK_CLASS}>
             <Icon name="download" className="text-[20px]" />
             Xuất CSV
           </a>
         ) : (
-          <button type="button" disabled className={`${CSV_LINK_CLASS} cursor-not-allowed opacity-40`}>
+          <button data-tour={TourTarget.EventsExport} type="button" disabled className={`${CSV_LINK_CLASS} cursor-not-allowed opacity-40`}>
             <Icon name="download" className="text-[20px]" />
             Xuất CSV
           </button>
         )}
       </header>
 
-      <EventLogFilters key={filterResetKey} params={params} contents={knownContents} onChange={change} />
+      <div data-tour={TourTarget.EventsFilters}>
+        <EventLogFilters key={filterResetKey} params={params} contents={knownContents} onChange={change} />
+      </div>
 
       {log.phase === TrackingPhase.Loading ? (
         <div role="status" aria-label="Đang tải sự kiện" className="flex flex-col gap-2 rounded-xl border border-outline-variant bg-surface p-5 shadow-card">
@@ -119,8 +122,10 @@ export function EventLogPage() {
 
       {data && data.tracking_enabled ? (
         <>
-          <EventLogStats total={data.total} counts={data.counts} />
-          <section aria-label="Danh sách sự kiện" className="rounded-xl border border-outline-variant bg-surface shadow-card">
+          <div data-tour={TourTarget.EventsStats}>
+            <EventLogStats total={data.total} counts={data.counts} />
+          </div>
+          <section data-tour={TourTarget.EventsList} aria-label="Danh sách sự kiện" className="rounded-xl border border-outline-variant bg-surface shadow-card">
             {hasRows ? (
               <>
                 <EventsDataTable items={data.items} timeZone={data.time_zone} now={new Date(data.to)} blockTarget={blockTarget} />
