@@ -80,6 +80,17 @@ google-apps-script/ # Script giữ Supabase không bị tạm dừng, đang ch�
 - Sửa logic → thêm/cập nhật test. Không xoá assertion của test cũ để cho pass.
 - Trước khi báo xong: `npm run build && npm test && npm run lint`.
 
+## 🚀 Deploy production — khi được hỏi "hướng dẫn deploy"
+- Quy trình chuẩn: `bitvite-docs/deploy-sau-ftp.md`. Đọc file đó rồi hướng dẫn theo, **không** dùng `git pull` hay `docker compose` trên VPS.
+- VPS vào bằng **Bitvise** (SFTP + Terminal). Project ở `/app/app_widget`, container `haravan-widget`, image `haravan-widget:latest`, port `127.0.0.1:8090:8090`, env `/app/app_widget/.env.production` (không ghi đè khi upload).
+- Thứ tự: commit + push GitHub → chạy migration mới trong `supabase/migrations/` trên Supabase production (SQL Editor) → SFTP code lên `/app/app_widget` (bỏ `node_modules/`, `dist/`, `dist-server/`, `.env.local`, `.git/`) → `docker build -f docker/Dockerfile -t haravan-widget:latest .` → `docker stop`/`rm` → `docker run` (lệnh trong doc) → kiểm tra `docker ps`, `curl -s http://127.0.0.1:8090/hook`, `docker logs` → `docker image prune -f` → gắn tag `release-YYYY-MM-DD` và push tag.
+- Thêm biến môi trường mới: sửa `.env.production` trên VPS rồi `stop`/`rm`/`run` lại container (`docker restart` không đọc lại env).
+- Sao lưu DB: `/app/app_widget_backup` (xem `ops/backup/README.md`), nằm ngoài thư mục project.
+
+## 📊 Ops Hub — báo cáo về trung tâm quản lý app
+- Mọi app Haravan tự gửi số liệu shop, gói và góp ý về Ops Hub theo đặc tả trong Project "Nghĩa": `claude/ops-hub-dac-ta-bao-cao-app.md`.
+- Đọc đặc tả đó trước khi sửa DB liên quan đến shop, billing, gỡ/cài app hoặc góp ý. Không xoá thông tin shop khi gỡ app.
+
 ## 🔒 Context & File Reading
 - Chỉ đọc file trong project đang làm việc, và chỉ khi cần cho task hiện tại — không quét toàn bộ repo khi không cần.
 - Không đoán nội dung file — đọc trước khi sửa.
