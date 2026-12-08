@@ -84,7 +84,7 @@ export function PlanStatusBar({ model, onDismiss }: PlanStatusBarProps) {
             <strong className={cn('text-xl font-bold', style.text)}>{PRICE_FULL}</strong> / tháng
           </p>
         ) : null}
-        <RegisterPlanLink label={model.actionLabel} withArrow={model.kind !== PlanBar.PaymentFailed} />
+        {model.actionLabel ? <RegisterPlanLink label={model.actionLabel} withArrow={model.kind !== PlanBar.PaymentFailed} /> : null}
         {model.dismissible ? (
           <button
             type="button"

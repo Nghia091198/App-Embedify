@@ -17,3 +17,13 @@ export async function getOrCreateTrialStart(orgId: string): Promise<Date> {
   if (!created) throw new Error('shop_trials row missing after upsert');
   return created;
 }
+
+export async function getTrialStart(orgId: string): Promise<Date | null> {
+  return readTrialStart(orgId);
+}
+
+export async function listTrialStarts(): Promise<Map<string, Date>> {
+  const { data, error } = await getSupabaseAdmin().from('shop_trials').select('org_id, trial_started_at');
+  if (error) throw error;
+  return new Map((data ?? []).map((row) => [String(row.org_id), new Date(String(row.trial_started_at))]));
+}

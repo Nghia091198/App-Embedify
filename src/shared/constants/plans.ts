@@ -14,6 +14,7 @@ export const PlanStatus = {
   Active: 'active',
   PlanEnded: 'plan_ended',
   PaymentFailed: 'payment_failed',
+  Locked: 'locked',
 } as const;
 
 export type PlanStatus = (typeof PlanStatus)[keyof typeof PlanStatus];

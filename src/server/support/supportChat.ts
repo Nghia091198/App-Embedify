@@ -6,7 +6,10 @@ import { deleteTopicForOrg, findOrgIdByTopicId, findTopicIdByOrgId, saveTopicFor
 import type { ShopContext } from '../hono/middleware/session.js';
 import { createForumTopic, sendTelegramMessage } from '../lib/telegram/telegramClient.js';
 import type { SupportChatConfig } from './config.js';
+import { recordMerchantFeedback, recordSupportReply } from './feedback.js';
 import type { TelegramUpdate } from './telegramUpdate.js';
+
+const OPS_REPLY_PREFIX = '[Trả lời từ Ops Hub] ';
 
 /** Mã lỗi Postgres khi trùng khoá duy nhất: Telegram gửi lại cùng một update. */
 const UNIQUE_VIOLATION = '23505';
@@ -84,7 +87,22 @@ export async function sendMerchantMessage({ shop, body, config }: { shop: ShopCo
     sent = await send(await createTopicOnce(identity, config));
   }
   if (!sent.ok || sent.messageId === null) throw new SupportChatUnavailableError(`telegram send failed: ${sent.status}`);
-  return insertSupportMessage({ orgId: identity.orgId, sender: SupportSender.Merchant, body, telegramMessageId: sent.messageId });
+  const message = await insertSupportMessage({ orgId: identity.orgId, sender: SupportSender.Merchant, body, telegramMessageId: sent.messageId });
+  await recordMerchantFeedback(identity.orgId, message);
+  return message;
+}
+
+export async function sendSupportReplyFromOps(orgId: string, body: string, config: SupportChatConfig): Promise<SupportMessage> {
+  const text = body.slice(0, SUPPORT_MESSAGE_MAX_LENGTH);
+  const message = await insertSupportMessage({ orgId, sender: SupportSender.Support, body: text, telegramMessageId: null });
+  await recordSupportReply(orgId, message);
+  if (config.enabled) {
+    const topicId = await findTopicIdByOrgId(orgId).catch(() => null);
+    if (topicId !== null) {
+      await sendTelegramMessage({ botToken: config.botToken, chatId: config.chatId, topicId, text: `${OPS_REPLY_PREFIX}${text}` }).catch(() => null);
+    }
+  }
+  return message;
 }
 
 function isUniqueViolation(err: unknown): boolean {
@@ -130,12 +148,13 @@ export async function handleTelegramUpdate(update: TelegramUpdate, config: Suppo
   }
 
   try {
-    await insertSupportMessage({
+    const saved = await insertSupportMessage({
       orgId,
       sender: SupportSender.Support,
       body: text.slice(0, SUPPORT_MESSAGE_MAX_LENGTH),
       telegramMessageId: message.message_id,
     });
+    await recordSupportReply(orgId, saved);
   } catch (err) {
     if (!isUniqueViolation(err)) throw err;
   }

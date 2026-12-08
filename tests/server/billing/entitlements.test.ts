@@ -3,11 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   getShopSubscription: vi.fn(),
   getOrCreateTrialStart: vi.fn(),
+  getShopInstall: vi.fn(),
   warn: vi.fn(),
 }));
 
 vi.mock('@/server/db/shopSubscriptions.js', () => ({ getShopSubscription: mocks.getShopSubscription }));
 vi.mock('@/server/db/shopTrials.js', () => ({ getOrCreateTrialStart: mocks.getOrCreateTrialStart }));
+vi.mock('@/server/db/shopInstalls.js', () => ({ getShopInstall: mocks.getShopInstall }));
 vi.mock('@/server/lib/logger.js', () => ({
   logger: Object.assign(vi.fn(), { debug: vi.fn(), info: vi.fn(), warn: mocks.warn, error: vi.fn(), child: vi.fn() }),
 }));
@@ -176,6 +178,7 @@ describe('getEntitlements', () => {
     vi.stubEnv('BILLING_ENABLED', 'true');
     mocks.getShopSubscription.mockResolvedValue(null);
     mocks.getOrCreateTrialStart.mockResolvedValue(START);
+    mocks.getShopInstall.mockResolvedValue(null);
     delete process.env.BILLING_WHITELIST_ORG_IDS;
   });
 
@@ -224,5 +227,49 @@ describe('getEntitlements', () => {
   it('lỗi DB được ném ra, không âm thầm mở khoá', async () => {
     mocks.getShopSubscription.mockRejectedValue(new Error('db down'));
     await expect(getEntitlements('123')).rejects.toThrow('db down');
+  });
+
+  const install = (overrides: Record<string, unknown>) => ({
+    org_id: '123',
+    shop_name: null,
+    shop_domain: null,
+    primary_domain: null,
+    owner_email: null,
+    tags: [],
+    installed_at: START.toISOString(),
+    uninstalled_at: null,
+    reinstall_count: 0,
+    last_active_at: null,
+    locked_at: null,
+    lock_reason: null,
+    trial_ends_override: null,
+    comped: false,
+    comped_note: null,
+    ...overrides,
+  });
+
+  it('shop bị khoá từ Ops Hub: khoá chỉnh sửa, đứng trước cả gói trả phí', async () => {
+    mocks.getShopInstall.mockResolvedValue(install({ locked_at: at(1).toISOString(), lock_reason: 'Không thanh toán' }));
+    mocks.getShopSubscription.mockResolvedValue(sub('active'));
+    const e = await getEntitlements('123', at(2));
+    expect(e).toMatchObject({ enforced: true, status: PlanStatus.Locked, canEdit: false });
+    expect(mocks.getOrCreateTrialStart).not.toHaveBeenCalled();
+  });
+
+  it('shop được miễn phí từ Ops Hub: không giới hạn như whitelist', async () => {
+    mocks.getShopInstall.mockResolvedValue(install({ comped: true }));
+    expect(await getEntitlements('123', at(400))).toBe(WHITELISTED_ENTITLEMENTS);
+  });
+
+  it('gia hạn dùng thử: dùng ngày hết hạn ghi đè thay cho 14 ngày', async () => {
+    mocks.getShopInstall.mockResolvedValue(install({ trial_ends_override: at(30).toISOString() }));
+    const e = await getEntitlements('123', at(20));
+    expect(e).toMatchObject({ status: PlanStatus.Trialing, daysLeft: 10, canEdit: true, expiresAt: at(30).toISOString() });
+  });
+
+  it('chưa chạy migration danh bạ shop (đọc lỗi): bỏ qua ghi đè, vẫn tính quyền dùng bình thường', async () => {
+    mocks.getShopInstall.mockRejectedValue(new Error('relation "shop_installs" does not exist'));
+    const e = await getEntitlements('123', at(2));
+    expect(e).toMatchObject({ status: PlanStatus.Trialing, canEdit: true });
   });
 });

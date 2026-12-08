@@ -17,6 +17,8 @@ const { createHaravanApp } = await import('./haravan/index.js');
 const { createServerApp } = await import('./serverApp.js');
 const { logStartupReport } = await import('./startupReport.js');
 const { startRetentionSchedule } = await import('./retention/purgeExpiredData.js');
+const { startOpsHubSchedule } = await import('./opsHub/schedule.js');
+const { loadFeedbackStates } = await import('./support/feedback.js');
 
 // Thiếu HARAVAN_CLIENT_ID / SECRET / REDIRECT_URI → dừng ngay, không đợi tới lúc merchant cài app mới lỗi.
 try {
@@ -35,6 +37,7 @@ const server = app.listen(port, host, () => {
   logger.info(`server listening on http://${host}:${port}`, { mode, env_files: loadedEnvFiles, dist: distDir });
   void logStartupReport(mode);
   startRetentionSchedule();
+  startOpsHubSchedule({ loadFeedback: loadFeedbackStates });
 });
 
 let shuttingDown = false;

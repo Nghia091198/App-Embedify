@@ -17,6 +17,8 @@ function planSummary(plan: AdminPlanResponse): string {
       return 'Gói đã kết thúc · đang khoá chỉnh sửa';
     case PlanStatus.PaymentFailed:
       return 'Thanh toán lỗi · đang khoá chỉnh sửa';
+    case PlanStatus.Locked:
+      return 'Shop đang tạm khoá · liên hệ hỗ trợ để mở lại';
     case PlanStatus.Unlimited:
       return 'Không giới hạn';
     default: {

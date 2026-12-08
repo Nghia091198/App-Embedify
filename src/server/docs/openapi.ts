@@ -4,7 +4,8 @@ import { adminContentsParamSchema, adminContentsQuerySchema } from '../../shared
 import { contentBlocksParamSchema, contentBlocksQuerySchema, saveBlocksBodySchema } from '../../shared/schemas/blocks.js';
 import { adminHistoryQuerySchema } from '../../shared/schemas/history.js';
 import { cartAddBodySchema, cartAddQuerySchema, publicBlocksQuerySchema } from '../../shared/schemas/publicApi.js';
-import { sendSupportMessageBodySchema, supportMessagesQuerySchema } from '../../shared/schemas/support.js';
+import { opsCommandSchema } from '../../shared/schemas/opsHub.js';
+import { confirmFeedbackBodySchema, sendSupportMessageBodySchema, supportMessagesQuerySchema } from '../../shared/schemas/support.js';
 import { trackEventsBatchSchema } from '../../shared/schemas/trackEvents.js';
 import {
   trackingEventLogQuerySchema,
@@ -55,6 +56,8 @@ const OPERATIONS: readonly OperationSpec[] = [
   { method: 'get', path: ApiRoute.AdminTrackingEventLog, tag: 'Báo cáo tracking', summary: 'Nhật ký sự kiện: lọc, phân trang theo trang; format=csv để tải về', admin: true, query: trackingEventLogQuerySchema, response: 'TrackingEventLog', csv: true },
   { method: 'get', path: ApiRoute.AdminSupportMessages, tag: 'Chat hỗ trợ', summary: 'Tin nhắn hỗ trợ của shop (after = chỉ lấy tin mới hơn id này)', admin: true, query: supportMessagesQuerySchema },
   { method: 'post', path: ApiRoute.AdminSupportMessages, tag: 'Chat hỗ trợ', summary: 'Shop gửi tin nhắn; chuyển sang Telegram của đội hỗ trợ', admin: true, body: sendSupportMessageBodySchema },
+  { method: 'post', path: ApiRoute.AdminSupportFeedbackConfirm, tag: 'Chat hỗ trợ', summary: 'Shop xác nhận góp ý đã ổn (resolved = true) hoặc vẫn còn lỗi', admin: true, body: confirmFeedbackBodySchema },
+  { method: 'post', path: ApiRoute.OpsCommands, tag: 'Ops Hub', summary: 'Ops Hub gửi lệnh (khoá shop, gia hạn, miễn phí, trả lời góp ý); cần header X-Ops-App, X-Ops-Timestamp, X-Ops-Signature', admin: false, body: opsCommandSchema },
   { method: 'post', path: ApiRoute.TelegramWebhook, tag: 'Chat hỗ trợ', summary: 'Telegram gửi tin trả lời của đội hỗ trợ (cần header X-Telegram-Bot-Api-Secret-Token)', admin: false, body: telegramUpdateSchema },
 ];
 

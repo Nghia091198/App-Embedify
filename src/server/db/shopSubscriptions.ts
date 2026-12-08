@@ -22,3 +22,19 @@ export async function getShopSubscription(orgId: string): Promise<ShopSubscripti
     raw_payload: data.raw_payload ?? null,
   };
 }
+
+export async function listShopSubscriptions(): Promise<Map<string, ShopSubscriptionRow>> {
+  const { data, error } = await getSupabaseAdmin().from('shop_subscriptions').select('org_id, plan, status, expires_at, raw_payload');
+  if (error) throw error;
+  return new Map(
+    (data ?? []).map((row) => [
+      String(row.org_id),
+      {
+        plan: String(row.plan ?? ''),
+        status: String(row.status ?? ''),
+        expires_at: row.expires_at ? String(row.expires_at) : null,
+        raw_payload: row.raw_payload ?? null,
+      },
+    ]),
+  );
+}

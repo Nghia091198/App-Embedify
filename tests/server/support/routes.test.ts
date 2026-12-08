@@ -33,6 +33,13 @@ vi.mock('@/server/haravan/auth/oauth.js', () => ({ refreshTokens }));
 vi.mock('@/server/lib/telegram/telegramClient.js', () => ({ sendTelegramMessage, createForumTopic }));
 vi.mock('@/server/db/supportThreads.js', () => ({ findTopicIdByOrgId, findOrgIdByTopicId, saveTopicForOrg, deleteTopicForOrg }));
 vi.mock('@/server/db/supportMessages.js', () => ({ insertSupportMessage, listSupportMessages, findOrgIdByTelegramMessageId }));
+vi.mock('@/server/db/feedback.js', () => ({
+  findOpenFeedback: vi.fn(async () => null),
+  getFeedback: vi.fn(async () => null),
+  createFeedback: vi.fn(async (orgId: string, title: string) => ({ id: 'fb1', org_id: orgId, title, status: 'waiting_reply', shop_unread: false, created_at: '', updated_at: '' })),
+  updateFeedback: vi.fn(),
+  listFeedbackSince: vi.fn(async () => []),
+}));
 vi.mock('@/server/widget/publicApi/handlers.js', () => ({ loadPublicBlocks: vi.fn() }));
 vi.mock('@/server/api/storefrontProxy.js', () => ({ addToStorefrontCart: vi.fn() }));
 vi.mock('@/server/lib/logger.js', () => ({
@@ -118,14 +125,14 @@ describe('chat hỗ trợ qua Telegram', () => {
       const res = await app().request(`${ApiRoute.AdminSupportMessages}?after=7`, { headers: COOKIE });
       expect(res.status).toBe(200);
       expect(res.headers.get('Cache-Control')).toBe('no-store');
-      expect(await res.json()).toEqual({ enabled: true, messages: [message(1, 'merchant', 'Xin chào'), message(2, 'support', 'Chào shop')] });
+      expect(await res.json()).toEqual({ enabled: true, feedback: null, messages: [message(1, 'merchant', 'Xin chào'), message(2, 'support', 'Chào shop')] });
       expect(listSupportMessages).toHaveBeenCalledWith(ORG_ID, 7);
     });
 
     it('chưa cấu hình Telegram → enabled false, không đọc DB', async () => {
       vi.stubEnv('TELEGRAM_BOT_TOKEN', '');
       const body = await (await app().request(ApiRoute.AdminSupportMessages, { headers: COOKIE })).json();
-      expect(body).toEqual({ enabled: false, messages: [] });
+      expect(body).toEqual({ enabled: false, messages: [], feedback: null });
       expect(listSupportMessages).not.toHaveBeenCalled();
     });
   });

@@ -5,6 +5,7 @@ import { HONO_ROUTES } from './hono/app.js';
 import { logger, loggerSettings } from './lib/logger.js';
 import { getSupportChatConfig, missingSupportChatEnv } from './support/config.js';
 import { getTrackingConfig } from './widget/tracking/config.js';
+import { getOpsHubConfig, missingOpsHubEnv } from './opsHub/config.js';
 
 /**
  * Báo cáo lúc khởi động (production + `npm run dev`): đọc terminal là biết log, cấu hình Haravan, DB có sẵn sàng không.
@@ -37,4 +38,8 @@ export async function logStartupReport(mode: string): Promise<void> {
   const supportMissing = missingSupportChatEnv();
   if (supportMissing.length) logger.warn('support chat disabled', { missing: supportMissing });
   else logger.info('support chat enabled', { telegram_chat_id: getSupportChatConfig().chatId });
+
+  const opsHubMissing = missingOpsHubEnv();
+  if (opsHubMissing.length) logger.warn('ops hub disabled', { missing: opsHubMissing });
+  else logger.info('ops hub enabled', { app_id: getOpsHubConfig().appId, url: getOpsHubConfig().url });
 }

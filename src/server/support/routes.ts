@@ -5,8 +5,10 @@ import { bodyLimit } from 'hono/body-limit';
 import { ApiErrorCode } from '../../shared/constants/apiErrors.js';
 import { ApiRoute } from '../../shared/constants/apiRoutes.js';
 import { SUPPORT_SEND_RATE_LIMIT, SUPPORT_SEND_RATE_WINDOW_MS } from '../../shared/constants/support.js';
-import { sendSupportMessageBodySchema, supportMessagesQuerySchema } from '../../shared/schemas/support.js';
-import type { SupportMessagesResponse } from '../../shared/types/support.js';
+import { confirmFeedbackBodySchema, sendSupportMessageBodySchema, supportMessagesQuerySchema } from '../../shared/schemas/support.js';
+import { FeedbackStatus } from '../../shared/constants/opsHub.js';
+import type { ConfirmFeedbackResponse, SupportMessagesResponse } from '../../shared/types/support.js';
+import { findOpenFeedback, getFeedback } from '../db/feedback.js';
 import { listSupportMessages } from '../db/supportMessages.js';
 import type { AppEnv } from '../hono/env.js';
 import { jsonError } from '../hono/errors.js';
@@ -15,6 +17,7 @@ import { validationHook } from '../hono/validation.js';
 import { logger } from '../lib/logger.js';
 import { createRateLimiter, type RateLimiter } from '../lib/rateLimit.js';
 import { getSupportChatConfig } from './config.js';
+import { changeFeedbackStatus, toFeedbackView } from './feedback.js';
 import { handleTelegramUpdate, sendMerchantMessage } from './supportChat.js';
 import { telegramUpdateSchema } from './telegramUpdate.js';
 
@@ -43,6 +46,7 @@ export function registerSupportRoutes(app: Hono<AppEnv>, limiter: RateLimiter = 
   maxKeys: RATE_LIMIT_MAX_ORGS,
 })): void {
   app.use(ApiRoute.AdminSupportMessages, requireSession());
+  app.use(ApiRoute.AdminSupportFeedbackConfirm, requireSession());
 
   app.get(
     ApiRoute.AdminSupportMessages,
@@ -51,10 +55,13 @@ export function registerSupportRoutes(app: Hono<AppEnv>, limiter: RateLimiter = 
       const shop = getShopSession(c);
       if (!shop) return jsonError(c, ApiErrorCode.NoOrg);
       c.header('Cache-Control', 'no-store');
-      if (!getSupportChatConfig().enabled) return c.json<SupportMessagesResponse>({ enabled: false, messages: [] });
+      if (!getSupportChatConfig().enabled) return c.json<SupportMessagesResponse>({ enabled: false, messages: [], feedback: null });
       try {
-        const messages = await listSupportMessages(shop.orgId, c.req.valid('query').after);
-        return c.json<SupportMessagesResponse>({ enabled: true, messages });
+        const [messages, feedback] = await Promise.all([
+          listSupportMessages(shop.orgId, c.req.valid('query').after),
+          findOpenFeedback(shop.orgId).catch(() => null),
+        ]);
+        return c.json<SupportMessagesResponse>({ enabled: true, messages, feedback: feedback ? toFeedbackView(feedback) : null });
       } catch (err) {
         logger('getSupportMessages', ApiRoute.AdminSupportMessages, err, { org_id: shop.orgId });
         return jsonError(c, ApiErrorCode.ServiceUnavailable);
@@ -76,6 +83,27 @@ export function registerSupportRoutes(app: Hono<AppEnv>, limiter: RateLimiter = 
         return c.json({ message });
       } catch (err) {
         logger('postSupportMessage', ApiRoute.AdminSupportMessages, err, { org_id: shop.orgId });
+        return jsonError(c, ApiErrorCode.ServiceUnavailable);
+      }
+    },
+  );
+
+  app.post(
+    ApiRoute.AdminSupportFeedbackConfirm,
+    zValidator('json', confirmFeedbackBodySchema, validationHook),
+    async function confirmFeedback(c) {
+      const shop = getShopSession(c);
+      if (!shop) return jsonError(c, ApiErrorCode.NoOrg);
+      const { feedback_id: feedbackId, resolved } = c.req.valid('json');
+      try {
+        const feedback = await getFeedback(shop.orgId, feedbackId);
+        if (!feedback) return jsonError(c, ApiErrorCode.NotFound);
+        const next = resolved ? FeedbackStatus.Confirmed : FeedbackStatus.WaitingReply;
+        const note = resolved ? 'Shop xác nhận đã ổn' : 'Shop báo vẫn còn lỗi';
+        const updated = await changeFeedbackStatus(feedback, next, note);
+        return c.json<ConfirmFeedbackResponse>({ feedback: toFeedbackView(updated) });
+      } catch (err) {
+        logger('confirmFeedback', ApiRoute.AdminSupportFeedbackConfirm, err, { org_id: shop.orgId });
         return jsonError(c, ApiErrorCode.ServiceUnavailable);
       }
     },

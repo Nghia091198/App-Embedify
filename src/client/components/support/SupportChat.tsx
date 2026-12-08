@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { FeedbackStatusBar } from '@/client/components/support/FeedbackStatusBar';
 import { FloatingActionButton } from '@/client/components/ui/FloatingActionButton';
 import { Icon } from '@/client/components/ui/Icon';
 import { useSupportChat } from '@/client/hooks/useSupportChat';
@@ -89,6 +90,9 @@ export function SupportChat({ stackedAbove }: { stackedAbove?: ReactNode }) {
               <Icon name="close" className="text-[20px]" />
             </button>
           </header>
+          {chat.feedback ? (
+            <FeedbackStatusBar feedback={chat.feedback} confirming={chat.confirming} onConfirm={(resolved) => void chat.confirmFeedback(resolved)} />
+          ) : null}
           <ol ref={listRef} aria-label="Tin nhắn" className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
             {chat.messages.length === 0 ? (
               <li className="m-auto max-w-[260px] text-center text-sm text-on-surface-variant">

@@ -44,6 +44,7 @@ describe('mô hình một gói', () => {
       Active: 'active',
       PlanEnded: 'plan_ended',
       PaymentFailed: 'payment_failed',
+      Locked: 'locked',
     });
   });
 });

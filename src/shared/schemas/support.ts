@@ -8,3 +8,8 @@ export const sendSupportMessageBodySchema = z.object({
 export const supportMessagesQuerySchema = z.object({
   after: z.coerce.number().int().min(0).optional().catch(undefined),
 });
+
+export const confirmFeedbackBodySchema = z.object({
+  feedback_id: z.string().trim().min(1).max(64),
+  resolved: z.boolean(),
+});

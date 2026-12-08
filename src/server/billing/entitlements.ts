@@ -8,6 +8,7 @@ import {
   TRIAL_ENDING_DAYS,
 } from '../../shared/constants/plans.js';
 import type { PlanLimits } from '../../shared/types/plan.js';
+import { getShopInstall, type ShopInstallRow } from '../db/shopInstalls.js';
 import { getShopSubscription, type ShopSubscriptionRow } from '../db/shopSubscriptions.js';
 import { getOrCreateTrialStart } from '../db/shopTrials.js';
 import { logger } from '../lib/logger.js';
@@ -110,8 +111,41 @@ function resolveSubscription(subscription: ShopSubscriptionRow, now: Date): Enti
   }
 }
 
-function resolveTrial(trialStartedAt: Date, now: Date): Entitlements {
-  const end = new Date(trialStartedAt.getTime() + TRIAL_DAYS * MS_PER_DAY);
+export interface BillingOverrides {
+  lockedAt: Date | null;
+  trialEndsOverride: Date | null;
+  comped: boolean;
+}
+
+export const NO_BILLING_OVERRIDES: Readonly<BillingOverrides> = { lockedAt: null, trialEndsOverride: null, comped: false };
+
+export function overridesFromInstall(install: ShopInstallRow | null): BillingOverrides {
+  if (!install) return NO_BILLING_OVERRIDES;
+  return {
+    lockedAt: parseDate(install.locked_at),
+    trialEndsOverride: parseDate(install.trial_ends_override),
+    comped: install.comped,
+  };
+}
+
+const LOCKED_ENTITLEMENTS: Readonly<Entitlements> = {
+  enforced: true,
+  plan: null,
+  status: PlanStatus.Locked,
+  trialStartedAt: null,
+  expiresAt: null,
+  daysLeft: null,
+  trialEnding: false,
+  canEdit: false,
+  limits: PLAN_LIMITS,
+};
+
+export function trialEndOf(trialStartedAt: Date, trialEndsOverride: Date | null): Date {
+  return trialEndsOverride ?? new Date(trialStartedAt.getTime() + TRIAL_DAYS * MS_PER_DAY);
+}
+
+function resolveTrial(trialStartedAt: Date, now: Date, trialEndsOverride: Date | null = null): Entitlements {
+  const end = trialEndOf(trialStartedAt, trialEndsOverride);
   const running = end.getTime() > now.getTime();
   const daysLeft = daysUntil(end, now);
   return {
@@ -131,17 +165,54 @@ export interface ResolveEntitlementsInput {
   subscription: ShopSubscriptionRow | null;
   trialStartedAt: Date;
   now: Date;
+  overrides?: BillingOverrides;
+  whitelisted?: boolean;
 }
 
-export function resolveEntitlements({ subscription, trialStartedAt, now }: ResolveEntitlementsInput): Entitlements {
-  return (subscription ? resolveSubscription(subscription, now) : null) ?? resolveTrial(trialStartedAt, now);
+export function resolveEntitlements({
+  subscription,
+  trialStartedAt,
+  now,
+  overrides = NO_BILLING_OVERRIDES,
+  whitelisted = false,
+}: ResolveEntitlementsInput): Entitlements {
+  if (overrides.lockedAt) return LOCKED_ENTITLEMENTS;
+  if (whitelisted || overrides.comped) return WHITELISTED_ENTITLEMENTS;
+  return (subscription ? resolveSubscription(subscription, now) : null) ?? resolveTrial(trialStartedAt, now, overrides.trialEndsOverride);
 }
 
 export async function getEntitlements(orgId: string, now: Date = new Date()): Promise<Entitlements> {
   if (!isBillingEnabled()) return BILLING_OFF_ENTITLEMENTS;
   if (isBillingWhitelisted(orgId)) return WHITELISTED_ENTITLEMENTS;
-  const subscription = await getShopSubscription(orgId);
+  const [install, subscription] = await Promise.all([
+    getShopInstall(orgId).catch((err: unknown) => {
+      logger.warn('read shop install failed, ignoring billing overrides', { org_id: orgId, err });
+      return null;
+    }),
+    getShopSubscription(orgId),
+  ]);
+  const overrides = overridesFromInstall(install);
+  if (overrides.lockedAt || overrides.comped) return resolveEntitlements({ subscription, trialStartedAt: now, now, overrides });
   const fromSubscription = subscription ? resolveSubscription(subscription, now) : null;
   if (fromSubscription) return fromSubscription;
-  return resolveTrial(await getOrCreateTrialStart(orgId), now);
+  return resolveTrial(await getOrCreateTrialStart(orgId), now, overrides.trialEndsOverride);
+}
+
+export interface ShopRecordsInput {
+  orgId: string;
+  install: ShopInstallRow;
+  subscription: ShopSubscriptionRow | null;
+  trialStartedAt: Date | null;
+  now: Date;
+}
+
+export function entitlementsFromRecords({ orgId, install, subscription, trialStartedAt, now }: ShopRecordsInput): Entitlements {
+  if (!isBillingEnabled()) return BILLING_OFF_ENTITLEMENTS;
+  return resolveEntitlements({
+    subscription,
+    trialStartedAt: trialStartedAt ?? new Date(install.installed_at),
+    now,
+    overrides: overridesFromInstall(install),
+    whitelisted: isBillingWhitelisted(orgId),
+  });
 }

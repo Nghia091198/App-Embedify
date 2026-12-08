@@ -10,6 +10,7 @@ import { parseWebhookOrgIdFromRequest, webhookBodyDebugKeys } from '../parseWebh
 import { approximateLiquidStripHtml } from '../../../../shared/lib/haravanProductDescription.js';
 import { hasHaravanWidgetMarkupInHtml, stripAllHaravanWidgetSections } from '../../../../shared/lib/mergeBodyForHaravan.js';
 import { createOmniClient } from '../../api/client.js';
+import { trackShopUninstall } from '../../../opsHub/events.js';
 import type { WidgetContentType } from '../../../../shared/types/widget.js';
 
 function wait(ms: number): Promise<void> {
@@ -129,6 +130,7 @@ export async function handleAppUninstalled(req: Request): Promise<void> {
       });
     }
 
+    await trackShopUninstall(orgId);
     await deleteWidgetDataByOrgId(orgId);
     await deleteSessionsByOrgId(orgId);
 

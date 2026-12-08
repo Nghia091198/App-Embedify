@@ -4,6 +4,8 @@ import { getSupabaseAdmin } from '../../../db/client.js';
 import { getBillingConfig } from '../../../billing/config.js';
 import type { HaravanSubscriptionWebhook, NormalizedSubscription } from '../../types/index.js';
 import { parseWebhookOrgIdFromRequest } from '../parseWebhookOrgId.js';
+import { emitShopEvent } from '../../../opsHub/events.js';
+import { OpsEventType } from '../../../../shared/constants/opsHub.js';
 
 function normalizePayload(body: HaravanSubscriptionWebhook): NormalizedSubscription {
   const nested = body.app_subscription;
@@ -75,6 +77,8 @@ export async function handleAppSubscriptionUpdate(req: Request): Promise<void> {
       },
       { onConflict: 'org_id' },
     );
+
+    await emitShopEvent(OpsEventType.BillingChanged, orgId);
 
     logger.info('shop_subscription upserted', {
       org_id: orgId,

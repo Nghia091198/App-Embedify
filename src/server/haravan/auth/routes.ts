@@ -19,6 +19,7 @@ import { emailFromShopInfo, operatorEmailOf } from '../../../shared/lib/shopInfo
 import { normalizeOAuthCallbackBody, OAUTH_CALLBACK_PATHS, oauthCallbackBodyMiddleware } from './callbackBody.js';
 import { getHaravanAuthConfig, missingHaravanEnv, OAUTH_STATE_TTL_MS } from './config.js';
 import { buildAuthorizeUrl, exchangeCode, resolveIdentity } from './oauth.js';
+import { trackShopActivity, trackShopInstall } from '../../opsHub/events.js';
 import { collectShopInfo, runPostInstallTasks } from './postInstall.js';
 import { clearSessionCookie, loadHaravanSession, setSessionCookie } from './session.js';
 import type { HaravanRequest } from '../types/index.js';
@@ -141,6 +142,13 @@ export async function callbackHandler(req: Request, res: Response): Promise<void
 
     setSessionCookie(res, sessionId);
     runPostInstallTasks(tokens.access_token, identity.orgid);
+    if (identity.orgid) {
+      void trackShopInstall(identity.orgid, {
+        shopName: identity.orgname ?? null,
+        shopDomain: shopDomainFromSession(shopInfo),
+        ownerEmail: operatorEmailOf(identity.email, shopInfo),
+      });
+    }
 
     // Không log session_id / token: đó là credential.
     logger.info('oauth success', {
@@ -172,6 +180,7 @@ async function meHandler(req: HaravanRequest, res: Response): Promise<void> {
     sendError(res, ApiErrorCode.Unauthorized);
     return;
   }
+  if (s.orgid) void trackShopActivity(String(s.orgid));
   // shop_domain đã lưu lúc OAuth → không gọi Haravan mỗi lần mở admin; chỉ gọi khi session thiếu.
   const shopDomain = shopDomainFromSession(s.shop_info) ?? (await getShopDomain(s.access_token).catch(() => null));
   res.json({

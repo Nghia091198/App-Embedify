@@ -15,6 +15,7 @@ vi.mock('@/server/db/sessionStore.js', () => ({
 vi.mock('@/server/haravan/auth/oauth.js', () => ({ refreshTokens: mocks.refreshTokens }));
 vi.mock('@/server/db/shopSubscriptions.js', () => ({ getShopSubscription: mocks.getShopSubscription }));
 vi.mock('@/server/db/shopTrials.js', () => ({ getOrCreateTrialStart: mocks.getOrCreateTrialStart }));
+vi.mock('@/server/db/shopInstalls.js', () => ({ getShopInstall: vi.fn(async () => null) }));
 vi.mock('@/server/widget/publicApi/handlers.js', () => ({ loadPublicBlocks: vi.fn() }));
 vi.mock('@/server/api/storefrontProxy.js', () => ({ addToStorefrontCart: vi.fn() }));
 vi.mock('@/server/lib/logger.js', () => ({

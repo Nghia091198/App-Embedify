@@ -41,6 +41,8 @@ export const ApiRoute = {
   AdminSupportMessages: '/api/admin/support/messages',
 
   TelegramWebhook: '/api/telegram/webhook',
+  AdminSupportFeedbackConfirm: '/api/admin/support/feedback/confirm',
+  OpsCommands: '/api/ops/v1/commands',
 
   WebhookSubscribe: '/api/webhook/subscribe',
   WebhookStatus: '/api/webhook/status',

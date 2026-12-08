@@ -198,3 +198,18 @@ describe('isPlanLocked và tiện ích', () => {
     expect(isFoxTheme(null)).toBe(false);
   });
 });
+
+describe('shop bị khoá từ Ops Hub', () => {
+  const locked = plan({ plan: null, status: PlanStatus.Locked, can_edit: false, expires_at: null, days_left: null, trial_started_at: null });
+
+  it('thanh trên cùng báo đang tạm khoá, không có nút đăng ký và không hiện giá', () => {
+    expect(selectPlanBar(locked)).toBe(PlanBar.Ended);
+    expect(buildPlanBarModel(locked)).toMatchObject({ strong: 'Shop đang tạm khoá', actionLabel: null, showPrice: false, dismissible: false });
+    expect(planActionLabel(locked)).toBeNull();
+  });
+
+  it('khoá chỉnh sửa và nhãn menu là "Khoá"', () => {
+    expect(isPlanLocked(locked)).toBe(true);
+    expect(sidebarBadge(locked)).toMatchObject({ label: 'Khoá' });
+  });
+});

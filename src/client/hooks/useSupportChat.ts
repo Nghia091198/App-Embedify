@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getSupportMessages, sendSupportMessage } from '@/client/services/supportService';
+import { confirmSupportFeedback, getSupportMessages, sendSupportMessage } from '@/client/services/supportService';
 import { lastMessageId, mergeMessages, readLastSeenId, storeLastSeenId, unreadSupportCount } from '@/client/utils/supportMessages';
 import { SUPPORT_POLL_CLOSED_MS, SUPPORT_POLL_OPEN_MS } from '@/shared/constants/support';
-import type { SupportMessage } from '@/shared/types/support';
+import type { SupportFeedbackView, SupportMessage } from '@/shared/types/support';
 
 export const SupportSendError = {
   RateLimited: 'Bạn gửi hơi nhanh, đợi một chút rồi gửi tiếp nhé.',
@@ -18,8 +18,11 @@ export interface SupportChat {
   unread: number;
   sending: boolean;
   sendError: string | null;
+  feedback: SupportFeedbackView | null;
+  confirming: boolean;
   setOpen: (open: boolean) => void;
   send: (body: string) => Promise<boolean>;
+  confirmFeedback: (resolved: boolean) => Promise<void>;
 }
 
 export function useSupportChat(): SupportChat {
@@ -29,6 +32,8 @@ export function useSupportChat(): SupportChat {
   const [lastSeenId, setLastSeenId] = useState(readLastSeenId);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<SupportFeedbackView | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const messagesRef = useRef(messages);
   const loadedRef = useRef(false);
 
@@ -42,6 +47,7 @@ export function useSupportChat(): SupportChat {
     if (!r.ok || !r.data) return;
     loadedRef.current = true;
     setEnabled(r.data.enabled);
+    setFeedback(r.data.feedback ?? null);
     const incoming = r.data.messages;
     setMessages((current) => mergeMessages(current, incoming));
   }, []);
@@ -86,8 +92,21 @@ export function useSupportChat(): SupportChat {
     }
     const sent = r.data.message;
     setMessages((current) => mergeMessages(current, [sent]));
+    void refresh();
     return true;
-  }, []);
+  }, [refresh]);
+
+  const feedbackId = feedback?.id ?? null;
+  const confirmFeedback = useCallback(
+    async (resolved: boolean) => {
+      if (!feedbackId) return;
+      setConfirming(true);
+      const r = await confirmSupportFeedback(feedbackId, resolved);
+      setConfirming(false);
+      if (r.ok && r.data) setFeedback(resolved ? null : r.data.feedback);
+    },
+    [feedbackId],
+  );
 
   return {
     enabled,
@@ -96,7 +115,10 @@ export function useSupportChat(): SupportChat {
     unread: open ? 0 : unreadSupportCount(messages, lastSeenId),
     sending,
     sendError,
+    feedback,
+    confirming,
     setOpen,
     send,
+    confirmFeedback,
   };
 }

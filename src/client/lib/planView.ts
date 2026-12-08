@@ -29,7 +29,7 @@ export interface PlanBarModel {
   icon: string;
   strong: string;
   rest: string;
-  actionLabel: string;
+  actionLabel: string | null;
   showPrice: boolean;
   progress: number | null;
   dismissible: boolean;
@@ -74,6 +74,7 @@ export function selectPlanBar(plan: AdminPlanResponse | null): PlanBar {
       return PlanBar.PaymentFailed;
     case PlanStatus.TrialEnded:
     case PlanStatus.PlanEnded:
+    case PlanStatus.Locked:
       return PlanBar.Ended;
     case PlanStatus.Trialing:
       return plan.trial_ending ? PlanBar.Ending : PlanBar.Trial;
@@ -103,6 +104,7 @@ export function planActionLabel(plan: AdminPlanResponse | null): string | null {
       return UPDATE_PAYMENT_LABEL;
     case PlanStatus.Active:
     case PlanStatus.Unlimited:
+    case PlanStatus.Locked:
       return null;
     default: {
       const unhandled: never = plan.status;
@@ -141,6 +143,19 @@ export function buildPlanBarModel(plan: AdminPlanResponse | null, now: Date = ne
         dismissible: false,
       };
     case PlanBar.Ended:
+      if (plan.status === PlanStatus.Locked) {
+        return {
+          kind,
+          tone: PlanBarTone.Danger,
+          icon: 'lock',
+          strong: 'Shop đang tạm khoá',
+          rest: ' · Block vẫn đang hiển thị trên website. Liên hệ hỗ trợ để mở khoá chỉnh sửa.',
+          actionLabel: null,
+          showPrice: false,
+          progress: null,
+          dismissible: false,
+        };
+      }
       return {
         kind,
         tone: PlanBarTone.Danger,
@@ -193,6 +208,8 @@ export function sidebarBadge(plan: AdminPlanResponse | null): SidebarBadge | nul
       return { label: 'Hết hạn', tone: SidebarBadgeTone.Ended };
     case PlanStatus.PaymentFailed:
       return { label: 'Lỗi', tone: SidebarBadgeTone.Ended };
+    case PlanStatus.Locked:
+      return { label: 'Khoá', tone: SidebarBadgeTone.Ended };
     case PlanStatus.Active:
     case PlanStatus.Unlimited:
       return null;

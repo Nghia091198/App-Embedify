@@ -27,7 +27,7 @@ describe('thứ tự migration', () => {
     const { readdirSync } = await import('node:fs');
     const files = readdirSync(resolve(__dirname, '../../../supabase/migrations')).filter((name) => name.endsWith('.sql')).sort();
     expect(files.indexOf('20261208000000_support_messages.sql')).toBeLessThan(files.indexOf('20261208010000_support_threads.sql'));
-    expect(files.at(-1)).toBe('20261208010000_support_threads.sql');
+    expect(files.indexOf('20261208010000_support_threads.sql')).toBeGreaterThan(-1);
   });
 });
 

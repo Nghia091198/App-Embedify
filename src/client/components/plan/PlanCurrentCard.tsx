@@ -24,6 +24,8 @@ function planStateText(plan: AdminPlanResponse): PlanStateText {
       return { label: 'Gói đã kết thúc', note: 'Đang khoá chỉnh sửa · block vẫn hiển thị' };
     case PlanStatus.PaymentFailed:
       return { label: 'Thanh toán lỗi', note: 'Đang khoá chỉnh sửa · block vẫn hiển thị' };
+    case PlanStatus.Locked:
+      return { label: 'Đang tạm khoá', note: 'Đang khoá chỉnh sửa · liên hệ hỗ trợ để mở lại' };
     case PlanStatus.Unlimited:
       return { label: 'Không giới hạn', note: 'Đang hoạt động' };
     default: {
