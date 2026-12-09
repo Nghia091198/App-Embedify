@@ -19,3 +19,9 @@ describe('authService', () => {
     expect(readOAuthError('?x=1')).toBeNull();
   });
 });
+
+describe('authService — đăng xuất / đổi shop', () => {
+  it('buildInstallUrl bỏ cờ logged_out để đăng nhập lại không kẹt ở trang đã đăng xuất', () => {
+    expect(buildInstallUrl('?logged_out=1&orgid=2')).toBe('/api/auth/install?orgid=2');
+  });
+});

@@ -6,9 +6,13 @@
  *  - gộp GET trùng đang chạy (dedupe) — 2 component gọi cùng URL chỉ tốn 1 request
  *  - GET tự thử lại tối đa 3 lần (chờ 0,8s → 1,6s → 3,2s) khi quá giờ / lỗi mạng / 502-503-504 (Haravan thỉnh thoảng chậm lúc mở app)
  *  - 401 → phát sự kiện `api:unauthorized` (đăng ký bằng onUnauthorized) để xử lý tập trung
+ *  - gửi kèm org đang hiển thị; server trả 409 org_mismatch khi tab khác đã đổi shop → phát `api:org-mismatch`
  *  - không throw: luôn trả ApiResult, caller kiểm tra `ok`
  *  - DEV: log từng call ra console + lưu 100 call gần nhất tại `window.__apiLog`, in-flight tại `window.__apiInflight()`
  */
+
+import { ApiErrorCode } from '@/shared/constants/apiErrors';
+import { ORG_CONTEXT_HEADER } from '@/shared/constants/orgSession';
 
 export type ApiErrorKind = 'timeout' | 'network' | 'aborted' | 'http' | 'parse';
 
@@ -58,6 +62,15 @@ const inflight = new Map<string, Promise<ApiResult<unknown>>>();
 const running = new Map<number, { method: string; url: string; startedAt: number }>();
 const recent: LogEntry[] = [];
 let seq = 0;
+let orgContext: string | null = null;
+
+const UNAUTHORIZED_EVENT = 'api:unauthorized';
+const ORG_MISMATCH_EVENT = 'api:org-mismatch';
+const HTTP_CONFLICT = 409;
+
+export function setApiOrgContext(orgId: string | null): void {
+  orgContext = orgId;
+}
 
 export function buildUrl(path: string, query?: ApiRequestOptions['query']): string {
   if (!query) return path;
@@ -81,16 +94,24 @@ function record(entry: LogEntry): void {
   else if (isDev) console.debug(line);
 }
 
-function emitUnauthorized(url: string): void {
+function emitApiEvent(name: string, url: string): void {
   if (typeof window === 'undefined') return;
-  window.dispatchEvent(new CustomEvent('api:unauthorized', { detail: { url } }));
+  window.dispatchEvent(new CustomEvent(name, { detail: { url } }));
+}
+
+function onApiEvent(name: string, cb: (url: string) => void): () => void {
+  const handler = (e: Event) => cb((e as CustomEvent<{ url: string }>).detail.url);
+  window.addEventListener(name, handler);
+  return () => window.removeEventListener(name, handler);
 }
 
 /** Đăng ký xử lý khi session hết hạn (vd. gọi /api/auth/refresh hoặc redirect login). Trả hàm huỷ. */
 export function onUnauthorized(cb: (url: string) => void): () => void {
-  const handler = (e: Event) => cb((e as CustomEvent<{ url: string }>).detail.url);
-  window.addEventListener('api:unauthorized', handler);
-  return () => window.removeEventListener('api:unauthorized', handler);
+  return onApiEvent(UNAUTHORIZED_EVENT, cb);
+}
+
+export function onOrgMismatch(cb: (url: string) => void): () => void {
+  return onApiEvent(ORG_MISMATCH_EVENT, cb);
 }
 
 async function execute<T>(method: string, url: string, opts: ApiRequestOptions): Promise<ApiResult<T>> {
@@ -110,6 +131,7 @@ async function execute<T>(method: string, url: string, opts: ApiRequestOptions):
 
   const headers: Record<string, string> = { ...(opts.headers ?? {}) };
   if (opts.json !== undefined) headers['Content-Type'] = 'application/json';
+  if (orgContext) headers[ORG_CONTEXT_HEADER] = orgContext;
 
   let result: ApiResult<T>;
   try {
@@ -145,7 +167,8 @@ async function execute<T>(method: string, url: string, opts: ApiRequestOptions):
       requestId: res.headers.get('x-request-id'),
       durationMs: Date.now() - startedAt,
     };
-    if (res.status === 401) emitUnauthorized(url);
+    if (res.status === 401) emitApiEvent(UNAUTHORIZED_EVENT, url);
+    if (res.status === HTTP_CONFLICT && serverError === ApiErrorCode.OrgMismatch) emitApiEvent(ORG_MISMATCH_EVENT, url);
   } catch {
     result = {
       ok: false,

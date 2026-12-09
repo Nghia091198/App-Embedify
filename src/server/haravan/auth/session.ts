@@ -3,6 +3,8 @@ import { getHaravanSessionById, type HaravanSessionRow, updateSessionTokens } fr
 import { logger } from '../../lib/logger.js';
 import { sendError } from '../../lib/http/sendError.js';
 import { ApiErrorCode } from '../../../shared/constants/apiErrors.js';
+import { ORG_CONTEXT_HEADER } from '../../../shared/constants/orgSession.js';
+import { isOrgContextMismatch } from './orgContext.js';
 import { setRequestOrgId } from '../../lib/requestContext.js';
 import type { HaravanRequest } from '../types/index.js';
 import { getHaravanAuthConfig, SESSION_COOKIE, SESSION_COOKIE_MAX_AGE_MS, TOKEN_REFRESH_SKEW_MS } from './config.js';
@@ -64,6 +66,11 @@ export async function loadHaravanSession(req: HaravanRequest, res: Response, nex
     const row = await getHaravanSessionById(sid);
     if (!row) {
       sendError(res, ApiErrorCode.Unauthorized);
+      return;
+    }
+    if (isOrgContextMismatch(req.get(ORG_CONTEXT_HEADER), row.orgid)) {
+      logger.warn('session org mismatch', { org_id: row.orgid, expected_org: req.get(ORG_CONTEXT_HEADER) });
+      sendError(res, ApiErrorCode.OrgMismatch);
       return;
     }
     req.haravanSession = await refreshIfExpiring(row).catch((err: unknown) => {

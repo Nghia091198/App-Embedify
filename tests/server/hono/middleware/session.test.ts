@@ -105,3 +105,33 @@ describe('requireSession — làm mới token', () => {
     expect(await res.json()).toEqual({ token: 'old-access' });
   });
 });
+
+describe('requireSession — org client đang hiển thị khác shop của session', () => {
+  const freshRow = () => ({
+    ...expiringRow('sess-org'),
+    token_expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+  });
+  const requestWithOrg = (org: string) =>
+    buildApp().request('/api/secure', { headers: { Cookie: 'wg_sid=sess-org', 'x-embedify-org': org } });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getHaravanSessionById.mockResolvedValue(freshRow());
+  });
+
+  it('tab khác đã đổi sang shop khác: từ chối 409 org_mismatch, không chạy handler', async () => {
+    const res = await requestWithOrg('1000409857');
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: 'org_mismatch' });
+  });
+
+  it('cùng shop thì cho qua', async () => {
+    const res = await requestWithOrg('200000883969');
+    expect(res.status).toBe(200);
+  });
+
+  it('không gửi header (vd. lần gọi /api/auth/me đầu tiên) thì cho qua', async () => {
+    const res = await buildApp().request('/api/secure', { headers: { Cookie: 'wg_sid=sess-org' } });
+    expect(res.status).toBe(200);
+  });
+});

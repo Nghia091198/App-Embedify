@@ -115,7 +115,7 @@
         document.head.appendChild(st);
     })();
 
-    var WG_VERSION = 'v43-placeholder-edges';
+    var WG_VERSION = 'v44-expand-content';
     try { console.warn('[wg] snippet loaded', WG_VERSION); } catch (e) {}
 
     function wgIsHaravanAdminContext() {
@@ -609,9 +609,66 @@
             'visibility:hidden!important;';
     }
 
+    var WG_EXACT_FIT_ANCESTOR_DEPTH = 10;
+    var WG_EXACT_FIT_TOLERANCE_PX = 2;
+    var WG_LAYOUT_NOTIFY_DELAY_MS = 150;
+    var wgLayoutNotifyTimer = null;
+
+    /* Theme "Xem thêm" thường đặt max-height/height inline = scrollHeight lúc mở rộng; block cao lên sau đó sẽ bị cắt.
+       Chỉ chỉnh khung đang vừa khít nội dung — khung đang thu gọn (max-height nhỏ hơn nội dung) giữ nguyên. */
+    function wgExactFitAncestors(fr) {
+        var out = [];
+        var el = fr.parentElement;
+        var depth = 0;
+        while (el && el !== document.body && depth < WG_EXACT_FIT_ANCESTOR_DEPTH) {
+            depth++;
+            var props = ['maxHeight', 'height'];
+            for (var i = 0; i < props.length; i++) {
+                var v = el.style[props[i]];
+                if (!v || v.slice(-2) !== 'px') continue;
+                var px = parseFloat(v);
+                if (isFinite(px) && Math.abs(px - el.scrollHeight) <= WG_EXACT_FIT_TOLERANCE_PX) {
+                    out.push({ el: el, prop: props[i], px: px });
+                }
+            }
+            el = el.parentElement;
+        }
+        return out;
+    }
+
+    function wgIframeLayoutHeight(fr) {
+        var st = fr.style;
+        return (parseFloat(st.height) || 0) + (parseFloat(st.marginTop) || 0) + (parseFloat(st.marginBottom) || 0);
+    }
+
+    /* Theme tính nút "Xem thêm" theo chiều cao nội dung lúc tải trang (khi block chưa có chiều cao thật) → báo để theme đo lại. */
+    function wgNotifyThemeLayoutChanged() {
+        if (wgLayoutNotifyTimer) clearTimeout(wgLayoutNotifyTimer);
+        wgLayoutNotifyTimer = setTimeout(function() {
+            wgLayoutNotifyTimer = null;
+            try { document.dispatchEvent(new CustomEvent('wg:block-resize', { bubbles: true })); } catch (eCe) {}
+            try { window.dispatchEvent(new Event('resize')); } catch (eRs) {}
+        }, WG_LAYOUT_NOTIFY_DELAY_MS);
+    }
+
+    function wgChangeIframeLayout(fr, change) {
+        var exactFit = wgExactFitAncestors(fr);
+        var before = wgIframeLayoutHeight(fr);
+        change();
+        var delta = wgIframeLayoutHeight(fr) - before;
+        if (!delta) return;
+        for (var i = 0; i < exactFit.length; i++) {
+            var fit = exactFit[i];
+            fit.el.style[fit.prop] = Math.max(0, fit.px + delta) + 'px';
+        }
+        wgNotifyThemeLayoutChanged();
+    }
+
     function wgOnIframeHeightApplied(fr, h) {
         if (!fr || !h) return;
-        fr.style.height = h + 'px';
+        wgChangeIframeLayout(fr, function() {
+            fr.style.height = h + 'px';
+        });
         if (!fr.style.transition) fr.style.transition = 'height 0.18s ease, opacity 0.12s ease';
         if (fr.dataset.wgPending === '1') {
             fr.dataset.wgPending = '0';
@@ -709,7 +766,9 @@
         if (ph.getAttribute('data-wg-revealed') === '1') return;
         ph.setAttribute('data-wg-revealed', '1');
         if (ph.parentNode) ph.parentNode.removeChild(ph);
-        wgApplyIframeLayout(iframe, heightPx);
+        wgChangeIframeLayout(iframe, function() {
+            wgApplyIframeLayout(iframe, heightPx);
+        });
         wgFinalizeStorefrontWidgetDom();
         wgOnIframeHeightApplied(iframe, heightPx);
     }

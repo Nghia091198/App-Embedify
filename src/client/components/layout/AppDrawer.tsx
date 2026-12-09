@@ -8,6 +8,7 @@ import {
   SettingsSection,
 } from '@/client/app/routes';
 import { BrandMark } from '@/client/components/brand/BrandMark';
+import { AccountMenu } from '@/client/components/layout/AccountMenu';
 import { Icon } from '@/client/components/ui/Icon';
 import { useCarriedNavigation } from '@/client/hooks/useCarriedNavigation';
 import { BADGE_CLASS } from '@/client/components/plan/sidebarBadgeClass';
@@ -135,27 +136,7 @@ export function AppDrawer({ appName, shopName, loginEmail = null, collapsed, pla
         {collapsed ? null : <p className="truncate text-lg font-bold text-on-sidebar-active">{appName}</p>}
       </div>
 
-      <div
-        className={cn(
-          'flex min-h-10 items-center gap-2 rounded-xl bg-sidebar-active text-on-sidebar-active',
-          collapsed ? 'size-10 justify-center' : 'px-3 py-2',
-        )}
-        title={loginEmail ? `${shopName}\n${loginEmail}` : shopName}
-        role="group"
-        aria-label={`Shop ${shopName}`}
-      >
-        <Icon name="storefront" className="shrink-0 text-[20px]" />
-        {collapsed ? null : (
-          <span className="flex min-w-0 flex-col">
-            <span className="truncate text-sm font-medium">{shopName}</span>
-            {loginEmail ? (
-              <span data-login-email className="truncate text-xs text-on-sidebar">
-                {loginEmail}
-              </span>
-            ) : null}
-          </span>
-        )}
-      </div>
+      <AccountMenu shopName={shopName} loginEmail={loginEmail} collapsed={collapsed} />
 
       <nav aria-label="Điều hướng chính" className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
         {navGroups.map((group) => (

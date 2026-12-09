@@ -1,6 +1,8 @@
 import type { Context, MiddlewareHandler } from 'hono';
 import { getCookie } from 'hono/cookie';
 import { ApiErrorCode } from '../../../shared/constants/apiErrors.js';
+import { ORG_CONTEXT_HEADER } from '../../../shared/constants/orgSession.js';
+import { isOrgContextMismatch } from '../../haravan/auth/orgContext.js';
 import { getHaravanSessionById, type HaravanSessionRow } from '../../db/sessionStore.js';
 import { SESSION_COOKIE } from '../../haravan/auth/config.js';
 import { refreshIfExpiring } from '../../haravan/auth/session.js';
@@ -28,6 +30,11 @@ export function requireSession(): MiddlewareHandler<AppEnv> {
       return jsonError(c, ApiErrorCode.SessionError);
     }
     if (!row) return jsonError(c, ApiErrorCode.Unauthorized);
+    const expectedOrg = c.req.header(ORG_CONTEXT_HEADER);
+    if (isOrgContextMismatch(expectedOrg, row.orgid)) {
+      logger.warn('session org mismatch', { org_id: row.orgid, expected_org: expectedOrg });
+      return jsonError(c, ApiErrorCode.OrgMismatch);
+    }
 
     const loaded = row;
     const session = await refreshIfExpiring(loaded).catch((err: unknown) => {

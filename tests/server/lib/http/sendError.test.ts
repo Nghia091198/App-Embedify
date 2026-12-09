@@ -30,6 +30,7 @@ describe('ApiErrorCode', () => {
         'missing_variant_id',
         'no_org',
         'not_found',
+        'org_mismatch',
         'proxy_failed',
         'rate_limited',
         'service_unavailable',
